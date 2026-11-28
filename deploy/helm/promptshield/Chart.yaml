@@ -1,0 +1,7 @@
+apiVersion: v2
+name: promptshield
+description: Self-hosted AI Infrastructure Gateway — gateway, workers, and dashboard.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords: [ai, gateway, llm, observability, governance]

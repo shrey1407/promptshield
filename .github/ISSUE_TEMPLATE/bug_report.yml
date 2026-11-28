@@ -1,0 +1,47 @@
+name: Bug report
+description: Something isn't working as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! Please do **not** include secrets, API keys, or PII in this report.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: I sent POST /v1/chat/completions with … and got …
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Minimal steps or a curl command (redact any keys).
+      render: bash
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: v0.1.0 or commit sha
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How are you running it?
+      options:
+        - Local / in-memory (pnpm dev)
+        - Docker / docker-compose
+        - Kubernetes / Helm
+        - Other
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant config
+      description: Non-secret env vars (STORAGE, CACHE, EVENT_BUS, DEFAULT_PROVIDER, SECURITY_*, …).
+      render: shell
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Gateway logs around the failure (redact secrets). Include the correlationId if you have one.
+      render: shell

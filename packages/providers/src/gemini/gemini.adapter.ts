@@ -1,0 +1,166 @@
+/**
+ * Google Gemini adapter (Generative Language API). Distinct schema — `contents`/`parts`,
+ * a separate systemInstruction, and roles user/model — so it gets a dedicated mapper.
+ */
+import {
+  type AdapterContext,
+  type FinishReason,
+  type HealthProbe,
+  type ModelDescriptor,
+  type NormalizedChatRequest,
+  type NormalizedChatResponse,
+  type NormalizedChunk,
+  type ProviderRuntimeConfig,
+  type TokenUsage,
+  ProviderError,
+} from '@promptshield/core';
+import { BaseAdapter, estimateTokens } from '../base/base-adapter';
+
+interface GeminiResponse {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string }> };
+    finishReason?: string;
+  }>;
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    totalTokenCount?: number;
+  };
+}
+
+const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
+
+const usd = (i: number, o: number) => ({ inputPer1kMicros: i, outputPer1kMicros: o, currency: 'USD' });
+
+export class GeminiAdapter extends BaseAdapter {
+  readonly name = 'gemini';
+  capabilities = { chat: true, stream: true, embeddings: false };
+  protected models: ModelDescriptor[] = [
+    { id: 'gemini-1.5-flash', contextWindow: 1_000_000, pricing: usd(75, 300) },
+    { id: 'gemini-1.5-pro', contextWindow: 2_000_000, pricing: usd(1_250, 5_000) },
+    { id: 'gemini-2.0-flash', contextWindow: 1_000_000, pricing: usd(100, 400) },
+  ];
+
+  constructor(private readonly config: ProviderRuntimeConfig = {}) {
+    super();
+  }
+
+  protected async invoke(
+    req: NormalizedChatRequest,
+    ctx: AdapterContext,
+  ): Promise<NormalizedChatResponse> {
+    const { apiKey, baseUrl } = this.creds(ctx);
+    const data = (await this.postJson(
+      `${baseUrl}/models/${req.model}:generateContent`,
+      { 'x-goog-api-key': apiKey },
+      this.body(req),
+      ctx,
+    )) as GeminiResponse;
+
+    const candidate = data.candidates?.[0];
+    const content = (candidate?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+    return {
+      message: { role: 'assistant', content },
+      usage: this.usage(data.usageMetadata, req, content),
+      finishReason: mapFinish(candidate?.finishReason),
+      raw: data,
+    };
+  }
+
+  async *stream(req: NormalizedChatRequest, ctx: AdapterContext): AsyncGenerator<NormalizedChunk> {
+    const { apiKey, baseUrl } = this.creds(ctx);
+    const res = await this.postStream(
+      `${baseUrl}/models/${req.model}:streamGenerateContent?alt=sse`,
+      { 'x-goog-api-key': apiKey },
+      this.body(req),
+      ctx,
+    );
+
+    let content = '';
+    let usageMeta: GeminiResponse['usageMetadata'];
+    for await (const payload of this.sseLines(res)) {
+      let json: GeminiResponse;
+      try {
+        json = JSON.parse(payload) as GeminiResponse;
+      } catch {
+        continue;
+      }
+      if (json.usageMetadata) usageMeta = json.usageMetadata;
+      const delta = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+      if (delta) {
+        content += delta;
+        yield { delta };
+      }
+    }
+    yield { delta: '', finishReason: 'stop', usage: this.usage(usageMeta, req, content) };
+  }
+
+  async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
+    if (this.isCircuitOpen()) {
+      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'circuit breaker open' };
+    }
+    const apiKey = ctx.credential.apiKey ?? this.config.apiKey;
+    if (!apiKey) return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'missing credential' };
+    return { status: 'healthy', latencyMs: 0, checkedAt: new Date() };
+  }
+
+  private creds(ctx: AdapterContext): { apiKey: string; baseUrl: string } {
+    const apiKey = ctx.credential.apiKey ?? this.config.apiKey;
+    if (!apiKey) throw new ProviderError('missing Gemini API key', this.name);
+    return { apiKey, baseUrl: ctx.credential.baseUrl ?? this.config.baseUrl ?? DEFAULT_BASE_URL };
+  }
+
+  private body(req: NormalizedChatRequest): Record<string, unknown> {
+    const systemText = req.messages
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content)
+      .join('\n');
+    const contents = req.messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      }));
+    return {
+      contents,
+      systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
+      generationConfig: {
+        temperature: req.params?.temperature,
+        maxOutputTokens: req.params?.maxTokens,
+        topP: req.params?.topP,
+        stopSequences: req.params?.stop,
+      },
+    };
+  }
+
+  private usage(
+    meta: GeminiResponse['usageMetadata'],
+    req: NormalizedChatRequest,
+    content: string,
+  ): TokenUsage {
+    if (meta?.promptTokenCount != null && meta.candidatesTokenCount != null) {
+      return {
+        promptTokens: meta.promptTokenCount,
+        completionTokens: meta.candidatesTokenCount,
+        totalTokens: meta.totalTokenCount ?? meta.promptTokenCount + meta.candidatesTokenCount,
+      };
+    }
+    const promptTokens = req.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    const completionTokens = estimateTokens(content);
+    return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens, estimated: true };
+  }
+}
+
+const mapFinish = (reason: string | undefined): FinishReason => {
+  switch (reason) {
+    case 'STOP':
+      return 'stop';
+    case 'MAX_TOKENS':
+      return 'length';
+    case 'SAFETY':
+    case 'RECITATION':
+      return 'content_filter';
+    default:
+      return 'stop';
+  }
+};

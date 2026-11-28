@@ -1,0 +1,78 @@
+# Production-shaped topology: data-plane / control-plane / worker split behind Redis Streams.
+#   docker compose -f docker/docker-compose.prod.yml up --build
+services:
+  mongo:
+    image: mongo:7
+    volumes: ["mongo-data:/data/db"]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory-policy", "volatile-lru", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    restart: unless-stopped
+
+  # Self-hosted prompt-injection classifier (no API key; see docker/injection-guard/).
+  injection-guard:
+    build: { context: ./injection-guard }
+    restart: unless-stopped
+
+  # Multilingual PII NER (names/addresses/orgs across languages; see docker/pii-guard/).
+  pii-guard:
+    build: { context: ./pii-guard }
+    restart: unless-stopped
+
+  # Exhaustive secret scanning (Gitleaks; see docker/secrets-guard/).
+  secrets-guard:
+    build: { context: ./secrets-guard }
+    restart: unless-stopped
+
+  # HTTP data + control plane (no in-process workers).
+  gateway:
+    build: { context: .., dockerfile: docker/Dockerfile.gateway }
+    environment:
+      ROLE: gateway
+      STORAGE: mongo
+      CACHE: redis
+      EVENT_BUS: redis
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379
+      # Required — compose refuses to start without them. Put them in docker/.env or export them.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (e.g. openssl rand -hex 32)}
+      DASHBOARD_ADMIN_PASSWORD: ${DASHBOARD_ADMIN_PASSWORD:?set DASHBOARD_ADMIN_PASSWORD (≥8 chars)}
+      # Advanced injection detection via the local classifier. Toggle live in Settings → Runtime
+      # policy (this is the default). Only the gateway runs the /v1 security scan — worker doesn't.
+      SECURITY_INJECTION_URL: http://injection-guard:8091/classify
+      SECURITY_INJECTION_LLM: "true"
+      SECURITY_PII_NER_URL: http://pii-guard:8092/detect
+      SECURITY_PII_NER: "true"
+      SECURITY_SECRETS_URL: http://secrets-guard:8093/scan
+      SECURITY_SECRETS: "true"
+    depends_on: [mongo, redis, injection-guard, pii-guard, secrets-guard]
+    ports: ["8080:8080"]
+    deploy: { replicas: 2 }
+    restart: unless-stopped
+
+  # Event consumers + monitor (scale independently of the gateway).
+  worker:
+    build: { context: .., dockerfile: docker/Dockerfile.gateway }
+    environment:
+      ROLE: worker
+      STORAGE: mongo
+      CACHE: redis
+      EVENT_BUS: redis
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379
+    depends_on: [mongo, redis]
+    deploy: { replicas: 2 }
+    restart: unless-stopped
+
+  dashboard:
+    build: { context: .., dockerfile: docker/Dockerfile.dashboard }
+    depends_on: [gateway]
+    ports: ["5173:80"]
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
+  redis-data:

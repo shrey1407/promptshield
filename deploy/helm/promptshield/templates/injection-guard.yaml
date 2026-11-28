@@ -1,0 +1,37 @@
+{{- if .Values.injectionGuard.enabled }}
+# Self-hosted prompt-injection classifier (no API key). The gateway calls it as the low-latency
+# second pass; see docker/injection-guard/. Toggle detection live in Settings → Runtime policy.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-injection-guard
+  labels:
+    {{- include "promptshield.labels" . | nindent 4 }}
+    app.kubernetes.io/component: injection-guard
+spec:
+  replicas: {{ .Values.injectionGuard.replicas }}
+  selector: { matchLabels: { app.kubernetes.io/name: promptshield-injection-guard } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: promptshield-injection-guard, app.kubernetes.io/component: injection-guard }
+    spec:
+      containers:
+        - name: injection-guard
+          image: "{{ .Values.injectionGuard.image.repository }}:{{ .Values.injectionGuard.image.tag }}"
+          ports: [{ containerPort: 8091 }]
+          {{- with .Values.injectionGuard.model }}
+          env:
+            - { name: MODEL, value: {{ . | quote }} }
+          {{- end }}
+          readinessProbe: { httpGet: { path: /health, port: 8091 }, initialDelaySeconds: 20, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /health, port: 8091 }, initialDelaySeconds: 40, periodSeconds: 30 }
+          resources: {{- toYaml .Values.injectionGuard.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-injection-guard
+spec:
+  selector: { app.kubernetes.io/name: promptshield-injection-guard }
+  ports: [{ port: 8091, targetPort: 8091 }]
+{{- end }}

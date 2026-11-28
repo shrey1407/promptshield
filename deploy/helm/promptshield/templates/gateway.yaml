@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-gateway
+  labels:
+    {{- include "promptshield.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  {{- if not .Values.gateway.autoscaling.enabled }}
+  replicas: {{ .Values.gateway.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: promptshield-gateway }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: promptshield-gateway, app.kubernetes.io/component: gateway }
+    spec:
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ containerPort: 8080 }]
+          env:
+            - { name: ROLE, value: gateway }
+            {{- include "promptshield.env" . | nindent 12 }}
+            {{- if .Values.injectionGuard.enabled }}
+            - { name: SECURITY_INJECTION_URL, value: "http://{{ .Release.Name }}-injection-guard:8091/classify" }
+            - { name: SECURITY_INJECTION_LLM, value: "true" }
+            {{- end }}
+            {{- if .Values.piiGuard.enabled }}
+            - { name: SECURITY_PII_NER_URL, value: "http://{{ .Release.Name }}-pii-guard:8092/detect" }
+            - { name: SECURITY_PII_NER, value: "true" }
+            {{- end }}
+            {{- if .Values.secretsGuard.enabled }}
+            - { name: SECURITY_SECRETS_URL, value: "http://{{ .Release.Name }}-secrets-guard:8093/scan" }
+            - { name: SECURITY_SECRETS, value: "true" }
+            {{- end }}
+          readinessProbe: { httpGet: { path: /health, port: 8080 }, initialDelaySeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: 8080 }, initialDelaySeconds: 10 }
+          resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-gateway
+  labels: { app.kubernetes.io/component: gateway }
+spec:
+  selector: { app.kubernetes.io/name: promptshield-gateway }
+  ports: [{ port: 8080, targetPort: 8080 }]
+{{- if .Values.gateway.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}-gateway
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ .Release.Name }}-gateway }
+  minReplicas: {{ .Values.gateway.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.gateway.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .Values.gateway.autoscaling.targetCPUUtilizationPercentage }} }
+{{- end }}

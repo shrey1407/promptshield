@@ -1,0 +1,6 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+transformers==4.44.2
+# DeBERTa-v3 tokenizer needs sentencepiece + protobuf
+sentencepiece==0.2.0
+protobuf==5.28.2

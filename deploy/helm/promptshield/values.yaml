@@ -1,0 +1,96 @@
+# PromptShield Helm values. Data-plane / control-plane / worker split (docs/17 §scaling).
+image:
+  repository: promptshield/gateway
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+dashboardImage:
+  repository: promptshield/dashboard
+  tag: "0.1.0"
+
+# Shared config injected into every pod as env.
+config:
+  STORAGE: mongo
+  CACHE: redis
+  EVENT_BUS: redis          # required for the role split
+  MONGO_URI: mongodb://promptshield-mongodb:27017
+  REDIS_URL: redis://promptshield-redis-master:6379
+  SECURITY_ON_VIOLATION: redact
+  DEFAULT_ROUTING_STRATEGY: explicit
+
+# REQUIRED: name of an existing Secret with keys JWT_SECRET (≥32 random chars, e.g.
+# `openssl rand -hex 32`) and DASHBOARD_ADMIN_PASSWORD (≥8 chars, not "admin"); optionally
+# OPENAI_API_KEY / ANTHROPIC_API_KEY. Rendering fails until this is set.
+#   kubectl create secret generic promptshield-secrets \
+#     --from-literal=JWT_SECRET="$(openssl rand -hex 32)" --from-literal=DASHBOARD_ADMIN_PASSWORD='…'
+existingSecret: ""          # e.g. "promptshield-secrets"
+
+gateway:                     # HTTP (ROLE=gateway)
+  replicas: 3
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+
+worker:                     # event consumers + monitor (ROLE=worker)
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 75
+
+dashboard:
+  enabled: true
+  replicas: 2
+
+# Self-hosted prompt-injection classifier sidecar (no API key). When enabled, the gateway is wired
+# to it and the advanced injection check defaults on (still runtime-toggleable in Settings).
+injectionGuard:
+  enabled: true
+  image:
+    repository: promptshield/injection-guard
+    tag: "0.1.0"
+  replicas: 2
+  model: ""                 # blank = the image default (protectai/deberta-v3-base-prompt-injection-v2)
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+# Multilingual PII NER sidecar (names/addresses/orgs across languages). No API key. When enabled,
+# the gateway is wired to it and the NER PII check defaults on (still runtime-toggleable).
+piiGuard:
+  enabled: true
+  image:
+    repository: promptshield/pii-guard
+    tag: "0.1.0"
+  replicas: 2
+  model: ""                 # blank = the image default (urchade/gliner_multi_pii-v1)
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+
+# Exhaustive secret scanning sidecar (Gitleaks, 150+ rules). Lightweight — no ML. When enabled,
+# the gateway is wired to it and the secret scan defaults on (still runtime-toggleable).
+secretsGuard:
+  enabled: true
+  image:
+    repository: promptshield/secrets-guard
+    tag: "0.1.0"
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+ingress:
+  enabled: true
+  className: nginx
+  host: promptshield.example.com
+  tls: true

@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an idea, a new provider, or an integration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: The use case, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - New provider adapter
+        - New integration (framework / tool)
+        - Security / detection
+        - Routing / caching / cost
+        - Dashboard
+        - Observability / ops
+        - Other
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

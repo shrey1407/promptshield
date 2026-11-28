@@ -1,0 +1,115 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces — cool near-black, distinct from generic slate */
+  --bg: #0a0a0c;
+  --surface-1: #121216;
+  --surface-2: #17171c;
+  --surface-3: #1e1e25;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.13);
+
+  /* Ink */
+  --ink: #f5f5f7;
+  --ink-2: #9c9ca8;
+  --ink-3: #64646f;
+
+  /* Brand accent — blue (series-1) → violet (series-7), both validated hues */
+  --accent: #3987e5;
+  --accent-2: #9085e9;
+
+  /* Chart chrome */
+  --grid: #24242b;
+  --axis: #64646f;
+}
+
+* {
+  border-color: var(--border);
+}
+
+body {
+  @apply bg-bg text-ink antialiased;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  min-height: 100vh;
+  /* Ambient depth — faint blue + violet glows, fixed and recessive */
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 620px at 12% -8%, rgba(57, 135, 229, 0.1), transparent 60%),
+    radial-gradient(900px 600px at 108% 8%, rgba(144, 133, 233, 0.08), transparent 55%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(57, 135, 229, 0.32);
+}
+
+/* Thin, unobtrusive scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--surface-3);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2c2c35;
+  background-clip: content-box;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-surface shadow-card;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.015), transparent 120px);
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition;
+  }
+  .btn-primary {
+    @apply btn text-white;
+    background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 6px 20px -8px rgba(57, 135, 229, 0.55);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.08);
+  }
+  .btn-ghost {
+    @apply btn border border-line bg-surface-raised text-ink-2 hover:text-ink hover:border-line-strong;
+  }
+
+  .field {
+    @apply rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm text-ink placeholder:text-ink-3;
+  }
+  .field:focus {
+    @apply outline-none;
+    border-color: rgba(57, 135, 229, 0.6);
+    box-shadow: 0 0 0 3px rgba(57, 135, 229, 0.15);
+  }
+
+  .brand-text {
+    background-image: linear-gradient(135deg, #ffffff, #a9bdea);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@layer utilities {
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  .glass {
+    backdrop-filter: blur(8px);
+  }
+}

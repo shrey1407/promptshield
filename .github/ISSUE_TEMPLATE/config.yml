@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions & Discussions
+    url: https://github.com/shrey1407/promptshield/discussions
+    about: Ask questions, share setups, and propose ideas here.
+  - name: 🔒 Report a security vulnerability
+    url: https://github.com/shrey1407/promptshield/security/advisories/new
+    about: Please report vulnerabilities privately, not as public issues (see SECURITY.md).
+  - name: 📖 Documentation
+    url: https://github.com/shrey1407/promptshield/tree/main/docs
+    about: Integration manual, environment reference, and architecture.

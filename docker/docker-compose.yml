@@ -1,0 +1,76 @@
+# Dev infrastructure for PromptShield.
+# The gateway runs with in-memory backends by default (no infra needed).
+# Start these only when STORAGE=mongo / CACHE=redis.
+services:
+  mongo:
+    image: mongo:7
+    container_name: promptshield-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: promptshield-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--maxmemory-policy", "volatile-lru"]
+    restart: unless-stopped
+
+  # Self-hosted prompt-injection classifier (Prompt Guard alternative). No API key, no external
+  # network. Bring it up on its own:  docker compose -f docker/docker-compose.yml up injection-guard
+  # Then point the gateway at it:
+  #   SECURITY_INJECTION_URL=http://localhost:8091/classify   (INPUT_KEY defaults to "input")
+  #   SECURITY_INJECTION_LLM=true   (or toggle it live in Settings → Runtime policy)
+  injection-guard:
+    build:
+      context: ./injection-guard
+    container_name: promptshield-injection-guard
+    ports:
+      - "8091:8091"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8091/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # Multilingual PII NER (names/addresses/orgs across languages). No API key.
+  # Bring up:  docker compose -f docker/docker-compose.yml up pii-guard
+  # Then:  SECURITY_PII_NER_URL=http://localhost:8092/detect   SECURITY_PII_NER=true
+  pii-guard:
+    build:
+      context: ./pii-guard
+    container_name: promptshield-pii-guard
+    ports:
+      - "8092:8092"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8092/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  # Exhaustive secret scanning (Gitleaks, 150+ rules). No API key. Lightweight.
+  # Bring up:  docker compose -f docker/docker-compose.yml up secrets-guard
+  # Then:  SECURITY_SECRETS_URL=http://localhost:8093/scan   SECURITY_SECRETS=true
+  secrets-guard:
+    build:
+      context: ./secrets-guard
+    container_name: promptshield-secrets-guard
+    ports:
+      - "8093:8093"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8093/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
