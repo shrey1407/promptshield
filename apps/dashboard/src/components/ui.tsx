@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
-import { Sparkline } from '../lib/charts';
+import { Fragment, type KeyboardEvent, type ReactNode } from 'react';
+import { ACCENT, Sparkline } from '../lib/charts';
+import { errorMessage } from '../lib/api';
+import type { RequestStatus } from '../lib/types';
 
 export function PageHeader({
   title,
@@ -49,7 +51,7 @@ export function Kpi({
   label,
   value,
   sub,
-  accent = 'var(--accent)',
+  accent = ACCENT,
   spark,
 }: {
   label: string;
@@ -83,9 +85,73 @@ export function Kpi({
 
 export function StateBlock({ label, tone = 'muted' }: { label: string; tone?: 'muted' | 'error' }) {
   return (
-    <div className={`py-12 text-center text-sm ${tone === 'error' ? 'text-serious' : 'text-ink-3'}`}>
+    <div
+      role={tone === 'error' ? 'alert' : undefined}
+      className={`py-12 text-center text-sm ${tone === 'error' ? 'text-serious' : 'text-ink-3'}`}
+    >
       {label}
     </div>
+  );
+}
+
+interface QueryLike {
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+}
+
+/**
+ * What a data card shows besides its content: the query's error (even over stale data, so a
+ * gateway outage is never mistaken for "no data"), else a loading or empty line while there's
+ * nothing to render. Renders nothing once data is available.
+ */
+export function QueryState({ query, isEmpty, empty }: { query: QueryLike; isEmpty: boolean; empty: string }) {
+  if (query.isError) return <StateBlock tone="error" label={`Couldn't load: ${errorMessage(query.error)}`} />;
+  if (!isEmpty) return null;
+  return <StateBlock label={query.isLoading ? 'Loading…' : empty} />;
+}
+
+/**
+ * A table row that expands a detail row beneath it. Clickable, and reachable by keyboard: Tab to
+ * focus, Enter/Space to toggle, with aria-expanded announcing the state.
+ */
+export function ExpandableRow({
+  open,
+  onToggle,
+  colSpan,
+  detail,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  colSpan: number;
+  detail: ReactNode;
+  children: ReactNode;
+}) {
+  const onKeyDown = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault(); // Space would scroll the page
+    onToggle();
+  };
+  return (
+    <Fragment>
+      <tr
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={onToggle}
+        onKeyDown={onKeyDown}
+        className="cursor-pointer border-t border-line transition hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-accent/60"
+      >
+        {children}
+      </tr>
+      {open && (
+        <tr className="border-t border-line bg-surface-raised/40">
+          <td colSpan={colSpan} className="px-1 py-3">
+            {detail}
+          </td>
+        </tr>
+      )}
+    </Fragment>
   );
 }
 
@@ -100,31 +166,46 @@ const TONE: Record<Tone, { bg: string; fg: string }> = {
   neutral: { bg: 'rgba(255,255,255,0.06)', fg: '#9c9ca8' },
 };
 
-export function Badge({ tone, children, dot = true }: { tone: Tone; children: ReactNode; dot?: boolean }) {
+export function Badge({
+  tone,
+  children,
+  dot = true,
+  title,
+}: {
+  tone: Tone;
+  children: ReactNode;
+  dot?: boolean;
+  title?: string;
+}) {
   const c = TONE[tone];
   return (
-    <span className="pill" style={{ background: c.bg, color: c.fg }}>
+    <span className="pill" style={{ background: c.bg, color: c.fg }} title={title}>
       {dot && <span className="h-1.5 w-1.5 rounded-full" style={{ background: c.fg }} />}
       {children}
     </span>
   );
 }
 
+// `satisfies` keeps this exhaustive: a new RequestStatus without a tone fails to compile.
 const REQUEST_TONE: Record<string, Tone> = {
   success: 'good',
   cached: 'info',
   error: 'critical',
   rate_limited: 'warning',
   blocked: 'critical',
-};
+  cancelled: 'warning', // client disconnected mid-stream: notable, not a failure
+} satisfies Record<RequestStatus, Tone>;
 const HEALTH_TONE: Record<string, Tone> = {
   healthy: 'good',
   degraded: 'warning',
   down: 'critical',
   unknown: 'neutral',
+  unconfigured: 'neutral',
 };
+const HEALTH_LABEL: Record<string, string> = { unconfigured: 'not configured' };
 
 export function StatusBadge({ status, kind = 'request' }: { status: string; kind?: 'request' | 'health' }) {
-  const map = kind === 'health' ? HEALTH_TONE : REQUEST_TONE;
-  return <Badge tone={map[status] ?? 'neutral'}>{status}</Badge>;
+  const tone = (kind === 'health' ? HEALTH_TONE : REQUEST_TONE)[status] ?? 'neutral';
+  const label = kind === 'health' ? HEALTH_LABEL[status] ?? status : status;
+  return <Badge tone={tone}>{label}</Badge>;
 }

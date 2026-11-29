@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import type { CompareResult, CompareCandidate } from '../lib/types';
 import { Badge, Card, PageHeader, StateBlock } from '../components/ui';
 import { ms } from '../lib/format';
@@ -22,12 +22,18 @@ const ref = (c: { provider: string; model: string }) => `${c.provider}/${c.model
 export function Compare() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.meta() });
   const providers = meta.data?.providers ?? [];
-  const defaultProvider = meta.data?.defaultProvider ?? 'mock';
+  const defaultProvider = meta.data?.defaultProvider;
 
   const [targets, setTargets] = useState<Target[]>([
-    { provider: defaultProvider, model: '' },
+    { provider: '', model: '' },
     { provider: '', model: '' },
   ]);
+
+  // Row 1 starts on the gateway's default provider, which is only known once /api/meta loads.
+  useEffect(() => {
+    if (!defaultProvider) return;
+    setTargets((ts) => ts.map((t, i) => (i === 0 && !t.provider ? { ...t, provider: defaultProvider } : t)));
+  }, [defaultProvider]);
 
   // Live model discovery per selected provider — the provider's REAL model list (OpenRouter's ~300+
   // with a catalog fallback), not just the ~2 curated catalog entries. One query per distinct provider.
@@ -70,7 +76,8 @@ export function Compare() {
 
   const setTarget = (i: number, patch: Partial<Target>) =>
     setTargets((ts) => ts.map((t, j) => (j === i ? { ...t, ...patch } : t)));
-  const addTarget = () => setTargets((ts) => (ts.length >= 6 ? ts : [...ts, { provider: defaultProvider, model: '' }]));
+  const addTarget = () =>
+    setTargets((ts) => (ts.length >= 6 ? ts : [...ts, { provider: defaultProvider ?? '', model: '' }]));
   const removeTarget = (i: number) => setTargets((ts) => ts.filter((_, j) => j !== i));
 
   const validTargets = targets.filter((t) => t.provider && t.model.trim());
@@ -97,7 +104,7 @@ export function Compare() {
       const res = await api.compare({ messages, targets: targetsWithPricing, samples, params: { temperature }, summarize });
       setResult(res);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -137,13 +144,19 @@ export function Compare() {
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   rows={4}
-                  className="field resize-y"
+                  className="field w-full resize-y"
                   placeholder="The prompt to send to every provider…"
                 />
               </Field>
               <details className="text-xs text-ink-3">
                 <summary className="cursor-pointer select-none">System prompt (optional)</summary>
-                <textarea value={system} onChange={(e) => setSystem(e.target.value)} rows={2} className="field mt-2 resize-y" />
+                <textarea
+                  value={system}
+                  onChange={(e) => setSystem(e.target.value)}
+                  rows={2}
+                  aria-label="System prompt"
+                  className="field mt-2 w-full resize-y"
+                />
               </details>
 
               <div>
@@ -156,7 +169,9 @@ export function Compare() {
                         <div className="flex items-center gap-1.5">
                           <select
                             value={t.provider}
-                            onChange={(e) => setTarget(i, { provider: e.target.value })}
+                            // A model id belongs to one provider, so switching providers clears it.
+                            onChange={(e) => setTarget(i, { provider: e.target.value, model: '' })}
+                            aria-label={`Provider ${i + 1}`}
                             className="field w-[42%] py-1.5 text-xs"
                           >
                             <option value="">provider…</option>
@@ -171,6 +186,7 @@ export function Compare() {
                             onChange={(e) => setTarget(i, { model: e.target.value })}
                             list={`cmp-models-${t.provider}`}
                             placeholder="model id"
+                            aria-label={`Model ${i + 1}`}
                             className="field flex-1 py-1.5 text-xs"
                           />
                           <button
@@ -178,6 +194,7 @@ export function Compare() {
                             disabled={targets.length <= 2}
                             className="px-1 text-ink-3 transition hover:text-ink disabled:opacity-30"
                             title="Remove"
+                            aria-label={`Remove provider ${i + 1}`}
                           >
                             ✕
                           </button>

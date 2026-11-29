@@ -1,54 +1,38 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
-import { api } from '../lib/api';
-import type { ExplainResult, LogItem } from '../lib/types';
-import { ms, num, shortDate } from '../lib/format';
-import { Badge, Card, PageHeader, StateBlock, StatusBadge } from '../components/ui';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { api, errorMessage } from '../lib/api';
+import type { ExplainResult, LogItem, RequestStatus } from '../lib/types';
+import { ms, num, requestCost, shortDate } from '../lib/format';
+import { useDebouncedValue } from '../lib/hooks';
+import { Badge, Card, ExpandableRow, PageHeader, QueryState, StatusBadge } from '../components/ui';
 
 // Only these are written to the request log; rate-limited/blocked live on the Security page.
-const STATUSES = ['', 'success', 'cached', 'error'];
-
-function money(amount: number): string {
-  if (amount === 0) return '$0.00';
-  if (amount < 0.01) return `$${amount.toFixed(6)}`;
-  return `$${amount.toFixed(4)}`;
-}
+const STATUSES: Array<'' | RequestStatus> = ['', 'success', 'cached', 'error', 'cancelled'];
+const PAGE_SIZE = 25;
 
 export function Logs() {
+  const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.meta() });
   const [provider, setProvider] = useState('');
   const [status, setStatus] = useState('');
-  const [items, setItems] = useState<LogItem[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const load = useCallback(
-    async (reset: boolean) => {
-      setLoading(true);
-      try {
-        const page = await api.logs({
-          provider: provider || undefined,
-          status: status || undefined,
-          limit: 25,
-          cursor: reset ? undefined : cursor ?? undefined,
-        });
-        setItems((prev) => (reset ? page.items : [...prev, ...page.items]));
-        setCursor(page.next_cursor);
-        setError('');
-      } catch (e) {
-        setError((e as Error).message);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [provider, status, cursor],
-  );
-
-  useEffect(() => {
-    void load(true);
-    setOpenId(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider, status]);
+  // Each filter combination is its own cache entry, so a slow response (or a "Load more") for an
+  // old filter can never land in the current list. The debounce coalesces rapid changes, e.g.
+  // arrowing through a select.
+  const selected = useMemo(() => ({ provider, status }), [provider, status]);
+  const filters = useDebouncedValue(selected, 250);
+  const logs = useInfiniteQuery({
+    queryKey: ['logs', filters],
+    queryFn: ({ pageParam, signal }) =>
+      api.logs(
+        { provider: filters.provider || undefined, status: filters.status || undefined, limit: PAGE_SIZE, cursor: pageParam },
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+  const items = useMemo(() => logs.data?.pages.flatMap((p) => p.items) ?? [], [logs.data]);
+  const providers = (meta.data?.providers ?? []).map((p) => p.name);
 
   return (
     <>
@@ -57,13 +41,16 @@ export function Logs() {
         subtitle="Request log explorer — click a row for details and an AI explanation"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              value={provider}
-              onChange={(e) => setProvider(e.target.value.trim())}
-              placeholder="filter provider…"
-              className="field w-44"
-            />
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="field">
+            {/* The gateway matches provider exactly, so offer the known names rather than free text. */}
+            <select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label="Filter by provider" className="field">
+              <option value="">all providers</option>
+              {providers.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="field">
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {s === '' ? 'all statuses' : s}
@@ -75,8 +62,7 @@ export function Logs() {
       />
 
       <Card>
-        {error && <StateBlock tone="error" label={`Failed to load: ${error}`} />}
-        {!error && items.length === 0 && <StateBlock label={loading ? 'Loading…' : 'No matching requests.'} />}
+        <QueryState query={logs} isEmpty={items.length === 0} empty="No matching requests." />
         {items.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -95,48 +81,42 @@ export function Logs() {
                 {items.map((r) => {
                   const open = openId === r.correlation_id;
                   return (
-                    <Fragment key={r.correlation_id}>
-                      <tr
-                        onClick={() => setOpenId(open ? null : r.correlation_id)}
-                        className="cursor-pointer border-t border-line transition hover:bg-surface-hover"
-                      >
-                        <td className="whitespace-nowrap py-2.5">{shortDate(r.created_at)}</td>
-                        <td className="py-2.5 text-ink">{r.provider}</td>
-                        <td className="py-2.5 font-mono text-xs">{r.model}</td>
-                        <td className="py-2.5">
-                          <span className="flex items-center gap-1.5">
-                            <StatusBadge status={r.status} />
-                            {r.cache_hit && <Badge tone="info" dot={false}>cache</Badge>}
-                          </span>
-                        </td>
-                        <td className="py-2.5 text-right tnum">{num(r.usage.totalTokens)}</td>
-                        <td className="py-2.5 text-right tnum">{ms(r.latency_ms)}</td>
-                        <td className="py-2.5 text-xs">
-                          {r.error ? (
-                            <span className="text-serious">{r.error.code}</span>
-                          ) : (
-                            <span className="text-ink-3">{open ? '▾' : '▸'}</span>
-                          )}
-                        </td>
-                      </tr>
-                      {open && (
-                        <tr className="border-t border-line bg-surface-raised/40">
-                          <td colSpan={7} className="px-1 py-3">
-                            <LogDetail item={r} />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
+                    <ExpandableRow
+                      key={r.correlation_id}
+                      open={open}
+                      onToggle={() => setOpenId(open ? null : r.correlation_id)}
+                      colSpan={7}
+                      detail={<LogDetail item={r} />}
+                    >
+                      <td className="whitespace-nowrap py-2.5">{shortDate(r.created_at)}</td>
+                      <td className="py-2.5 text-ink">{r.provider}</td>
+                      <td className="py-2.5 font-mono text-xs">{r.model}</td>
+                      <td className="py-2.5">
+                        <span className="flex items-center gap-1.5">
+                          <StatusBadge status={r.status} />
+                          {r.cache_hit && <Badge tone="info" dot={false}>cache</Badge>}
+                        </span>
+                      </td>
+                      <td className="py-2.5 text-right tnum">{num(r.usage.totalTokens)}</td>
+                      <td className="py-2.5 text-right tnum">{ms(r.latency_ms)}</td>
+                      <td className="py-2.5 text-xs">
+                        {r.error ? (
+                          <span className="text-serious">{r.error.code}</span>
+                        ) : (
+                          <span className="text-ink-3" aria-hidden>{open ? '▾' : '▸'}</span>
+                        )}
+                      </td>
+                    </ExpandableRow>
                   );
                 })}
               </tbody>
             </table>
           </div>
         )}
-        {cursor && (
+        {logs.hasNextPage && (
           <div className="mt-4 text-center">
-            <button onClick={() => void load(false)} disabled={loading} className="btn-ghost disabled:opacity-50">
-              {loading ? 'Loading…' : 'Load more'}
+            <button onClick={() => void logs.fetchNextPage()} disabled={logs.isFetchingNextPage} className="btn-ghost disabled:opacity-50">
+              {logs.isFetchingNextPage ? 'Loading…' : 'Load more'}
             </button>
           </div>
         )}
@@ -145,16 +125,20 @@ export function Logs() {
   );
 }
 
-function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Field({ label, value, mono, note }: { label: string; value: string; mono?: boolean; note?: ReactNode }) {
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wide text-ink-3">{label}</div>
-      <div className={`text-ink ${mono ? 'font-mono text-xs' : 'text-sm'}`}>{value}</div>
+      <div className={`text-ink ${mono ? 'font-mono text-xs' : 'text-sm'}`}>
+        {value}
+        {note}
+      </div>
     </div>
   );
 }
 
-function LogDetail({ item }: { item: LogItem }) {
+/** Expanded view of one request: identifiers, tokens, cost, error, captured prompt, AI explanation. */
+export function LogDetail({ item }: { item: LogItem }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExplainResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -172,7 +156,7 @@ function LogDetail({ item }: { item: LogItem }) {
       });
       setResult(res);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -188,10 +172,29 @@ function LogDetail({ item }: { item: LogItem }) {
         <Field label="Prompt tokens" value={num(item.usage.promptTokens)} />
         <Field label="Completion tokens" value={num(item.usage.completionTokens)} />
         <Field label="Total tokens" value={num(item.usage.totalTokens)} />
-        <Field label="Cost" value={`${money(item.cost.amount)} ${item.cost.currency}`} />
+        <Field
+          label="Cost"
+          value={requestCost(item.cost.amount, item.cost.currency)}
+          note={
+            item.pricing_unknown && (
+              <span
+                className="ml-1.5 rounded bg-surface-hover px-1.5 py-0.5 align-middle text-[10px] text-warning"
+                title="This model isn't in the pricing catalog, so the gateway recorded $0 — not its real cost."
+              >
+                pricing unknown
+              </span>
+            )
+          }
+        />
         <Field label="Latency" value={ms(item.latency_ms)} />
         <Field label="Cache" value={item.cache_hit ? 'HIT' : 'miss'} />
       </div>
+
+      {item.status === 'cancelled' && (
+        <div className="mt-4 rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-ink-2">
+          The client disconnected mid-stream, so tokens and cost cover only what was generated before that.
+        </div>
+      )}
 
       {item.error && (
         <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)' }}>
@@ -238,7 +241,7 @@ function LogDetail({ item }: { item: LogItem }) {
           </button>
 
           {err && (
-            <div className="mt-3 rounded-lg border p-3 text-sm" style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)', color: '#f26d6d' }}>
+            <div role="alert" className="mt-3 rounded-lg border p-3 text-sm" style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)', color: '#f26d6d' }}>
               {err}
             </div>
           )}

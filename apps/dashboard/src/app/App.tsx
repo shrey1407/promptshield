@@ -1,20 +1,31 @@
+import { lazy, type ComponentType } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout';
-import { GetStarted } from '../pages/GetStarted';
-import { Playground } from '../pages/Playground';
-import { Compare } from '../pages/Compare';
-import { Models } from '../pages/Models';
-import { ApiKeys } from '../pages/ApiKeys';
-import { Overview } from '../pages/Overview';
-import { Usage } from '../pages/Usage';
-import { Cost } from '../pages/Cost';
-import { Logs } from '../pages/Logs';
-import { Settings } from '../pages/Settings';
-import { Security } from '../pages/Security';
-import { Budgets } from '../pages/Budgets';
-import { Alerts } from '../pages/Alerts';
-import { Health } from '../pages/Health';
-import { Labs } from '../pages/Labs';
+
+/**
+ * Lazy-load a page's named export so each route ships as its own chunk — Recharts, for one,
+ * only loads with the pages that draw charts. Layout renders the Suspense fallback.
+ */
+function lazyPage<K extends string, M extends Record<K, ComponentType>>(load: () => Promise<M>, name: K) {
+  return lazy(() => load().then((module) => ({ default: module[name] })));
+}
+
+const GetStarted = lazyPage(() => import('../pages/GetStarted'), 'GetStarted');
+const Playground = lazyPage(() => import('../pages/playground/Playground'), 'Playground');
+const Compare = lazyPage(() => import('../pages/Compare'), 'Compare');
+const Models = lazyPage(() => import('../pages/Models'), 'Models');
+const ApiKeys = lazyPage(() => import('../pages/ApiKeys'), 'ApiKeys');
+const Overview = lazyPage(() => import('../pages/Overview'), 'Overview');
+const Usage = lazyPage(() => import('../pages/Usage'), 'Usage');
+const Cost = lazyPage(() => import('../pages/Cost'), 'Cost');
+const Logs = lazyPage(() => import('../pages/Logs'), 'Logs');
+const Settings = lazyPage(() => import('../pages/settings/Settings'), 'Settings');
+const Security = lazyPage(() => import('../pages/Security'), 'Security');
+const Budgets = lazyPage(() => import('../pages/Budgets'), 'Budgets');
+const Alerts = lazyPage(() => import('../pages/Alerts'), 'Alerts');
+const Health = lazyPage(() => import('../pages/Health'), 'Health');
+const Labs = lazyPage(() => import('../pages/Labs'), 'Labs');
+const NotFound = lazyPage(() => import('../pages/NotFound'), 'NotFound');
 
 export function App() {
   return (
@@ -35,6 +46,7 @@ export function App() {
         <Route path="labs" element={<Labs />} />
         <Route path="logs" element={<Logs />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   );

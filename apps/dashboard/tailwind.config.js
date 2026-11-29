@@ -3,23 +3,27 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // Theme tokens are CSS vars holding RGB channels, wrapped with <alpha-value> so opacity
+      // modifiers work: `text-ink-3/70` → rgb(var(--ink-3) / 0.7). A bare var() can't take one.
       colors: {
-        bg: 'var(--bg)',
+        bg: 'rgb(var(--bg) / <alpha-value>)',
         surface: {
-          DEFAULT: 'var(--surface-1)',
-          raised: 'var(--surface-2)',
-          hover: 'var(--surface-3)',
+          DEFAULT: 'rgb(var(--surface-1) / <alpha-value>)',
+          raised: 'rgb(var(--surface-2) / <alpha-value>)',
+          hover: 'rgb(var(--surface-3) / <alpha-value>)',
         },
+        // Hairlines are translucent white by design (same look on every surface), so they stay
+        // full colors and don't take an opacity modifier.
         line: 'var(--border)',
         'line-strong': 'var(--border-strong)',
         ink: {
-          DEFAULT: 'var(--ink)',
-          2: 'var(--ink-2)',
-          3: 'var(--ink-3)',
+          DEFAULT: 'rgb(var(--ink) / <alpha-value>)',
+          2: 'rgb(var(--ink-2) / <alpha-value>)',
+          3: 'rgb(var(--ink-3) / <alpha-value>)',
         },
         accent: {
-          DEFAULT: 'var(--accent)',
-          2: 'var(--accent-2)',
+          DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
+          2: 'rgb(var(--accent-2) / <alpha-value>)',
         },
         // Validated status palette (fixed, never themed) — see dataviz palette.md
         good: '#0ca30c',

@@ -51,15 +51,24 @@ export interface Forecast {
   daysInMonth: number;
 }
 
+/**
+ * Mirrors the gateway's RequestStatus. `cancelled`: the client disconnected mid-stream, so usage
+ * and cost cover only what was generated. Blocked / rate-limited requests are recorded as
+ * security / rate-limit events rather than in the request log.
+ */
+export type RequestStatus = 'success' | 'error' | 'cached' | 'blocked' | 'rate_limited' | 'cancelled';
+
 export interface LogItem {
   correlation_id: string;
   provider: string;
   model: string;
-  status: string;
+  status: RequestStatus;
   cache_hit: boolean;
   latency_ms: number;
   usage: { promptTokens: number; completionTokens: number; totalTokens: number };
   cost: { amount: number; currency: string };
+  /** The model isn't in the pricing catalog, so `cost` is a placeholder $0, not real spend. */
+  pricing_unknown?: boolean;
   error: { type: string; code: string; message?: string } | null;
   prompt: Array<{ role: string; content: string }> | null;
   response: string | null;
@@ -190,6 +199,8 @@ export interface LearnedThresholdItem {
 
 export interface AlertItem {
   id: string;
+  /** 'system' for gateway-wide alerts (provider health, low credits) shared by every org. */
+  organizationId: string;
   type: string;
   severity: 'info' | 'warning' | 'critical';
   status: 'firing' | 'acknowledged' | 'resolved';
@@ -212,7 +223,8 @@ export interface BudgetItem {
 
 export interface ProviderHealthView {
   provider: string;
-  status: 'healthy' | 'degraded' | 'down' | 'unknown';
+  /** 'unconfigured' = no credential set (not probed); 'unknown' = not probed yet. */
+  status: 'healthy' | 'degraded' | 'down' | 'unknown' | 'unconfigured';
   latencyMs: number;
   successRate: number;
   errorRate: number;

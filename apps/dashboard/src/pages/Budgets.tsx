@@ -1,25 +1,25 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import { usdFromMicros } from '../lib/format';
-import { Badge, Card, PageHeader, StateBlock } from '../components/ui';
+import { Badge, Card, PageHeader, QueryState } from '../components/ui';
 
 export function Budgets() {
   const qc = useQueryClient();
   const budgets = useQuery({ queryKey: ['budgets'], queryFn: () => api.budgets() });
 
-  const [window, setWindow] = useState<'daily' | 'monthly'>('monthly');
+  const [period, setPeriod] = useState<'daily' | 'monthly'>('monthly');
   const [limitUsd, setLimitUsd] = useState('100');
   const [onExceed, setOnExceed] = useState<'warn' | 'block'>('block');
   const [error, setError] = useState('');
 
   const create = useMutation({
-    mutationFn: () => api.createBudget({ window, limitUsd: Number(limitUsd), onExceed }),
+    mutationFn: () => api.createBudget({ window: period, limitUsd: Number(limitUsd), onExceed }),
     onSuccess: () => {
       setError('');
       qc.invalidateQueries({ queryKey: ['budgets'] });
     },
-    onError: (e) => setError((e as Error).message),
+    onError: (e) => setError(errorMessage(e)),
   });
 
   const rows = budgets.data ?? [];
@@ -30,9 +30,8 @@ export function Budgets() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Active budgets" className="lg:col-span-2">
-          {rows.length === 0 ? (
-            <StateBlock label={budgets.isLoading ? 'Loading…' : 'No budgets — create one to cap spend.'} />
-          ) : (
+          <QueryState query={budgets} isEmpty={rows.length === 0} empty="No budgets — create one to cap spend." />
+          {rows.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -64,7 +63,7 @@ export function Budgets() {
           <div className="space-y-3">
             <label className="block text-xs text-ink-3">
               Window
-              <select value={window} onChange={(e) => setWindow(e.target.value as 'daily' | 'monthly')} className="field mt-1 w-full">
+              <select value={period} onChange={(e) => setPeriod(e.target.value as 'daily' | 'monthly')} className="field mt-1 w-full">
                 <option value="daily">daily</option>
                 <option value="monthly">monthly</option>
               </select>

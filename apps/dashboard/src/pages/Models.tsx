@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import { Badge, Card, PageHeader, StateBlock } from '../components/ui';
 
 function per1k(micros: number | undefined | null): string {
@@ -55,7 +55,7 @@ export function Models() {
                 {rows.length} · {source}
               </Badge>
             )}
-            <select value={activeProvider} onChange={(e) => setProvider(e.target.value)} className="field">
+            <select value={activeProvider} onChange={(e) => setProvider(e.target.value)} aria-label="Provider" className="field">
               <option value="all">all (catalog)</option>
               {providerNames.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
@@ -64,7 +64,7 @@ export function Models() {
       />
 
       <Card>
-        {error && <StateBlock tone="error" label={(error as Error).message} />}
+        {error && <StateBlock tone="error" label={errorMessage(error)} />}
         {rows.length === 0 && !error && <StateBlock label={loading ? 'Loading…' : 'No models.'} />}
         {rows.length > 0 && (
           <div className="max-h-[70vh] overflow-auto">

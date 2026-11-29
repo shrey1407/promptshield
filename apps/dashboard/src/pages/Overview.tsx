@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api } from '../lib/api';
-import { ms, num, pct, usdFromMicros } from '../lib/format';
-import { axisProps, tooltipLabelStyle, tooltipStyle } from '../lib/charts';
-import { Card, Kpi, PageHeader, StateBlock } from '../components/ui';
+import { api, errorMessage } from '../lib/api';
+import { dayLabel, ms, num, pct, usdFromMicros } from '../lib/format';
+import { useDailyUsage } from '../lib/usage';
+import { BORDER_STRONG, GRID, axisProps, tooltipItemStyle, tooltipLabelStyle, tooltipStyle } from '../lib/charts';
+import { Card, Kpi, PageHeader, QueryState, StateBlock } from '../components/ui';
 
 export function Overview() {
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview({}) });
-  const usage = useQuery({ queryKey: ['usage'], queryFn: () => api.usage({}) });
+  const usage = useDailyUsage();
   const forecast = useQuery({ queryKey: ['forecast'], queryFn: () => api.forecast() });
 
   if (overview.isError) {
@@ -16,18 +17,20 @@ export function Overview() {
       <>
         <PageHeader title="Overview" />
         <Card>
-          <StateBlock tone="error" label={`Failed to load: ${(overview.error as Error).message}. Check the API key in Settings and that the gateway is running.`} />
+          <StateBlock
+            tone="error"
+            label={`Couldn't load analytics: ${errorMessage(overview.error)}. Check that the gateway is running and reachable.`}
+          />
         </Card>
       </>
     );
   }
 
   const o = overview.data;
-  const points = usage.data ?? [];
-  const series = points.map((p) => ({ period: p.period, cost: p.costMicros / 1_000_000, requests: p.requests }));
-  const sparkReq = points.map((p) => p.requests);
-  const sparkCost = points.map((p) => p.costMicros);
-  const sparkTok = points.map((p) => p.totalTokens);
+  // Zero-filled daily series: sparse days stay on a true time axis instead of sitting side by side.
+  const series = usage.data?.series ?? [];
+  const hasTraffic = (usage.data?.points.length ?? 0) > 0;
+  const spend = series.map((p) => ({ period: p.period, cost: p.costMicros / 1_000_000 }));
 
   const forecastPct = forecast.data ? Math.min(100, (forecast.data.daysElapsed / forecast.data.daysInMonth) * 100) : 0;
 
@@ -51,9 +54,9 @@ export function Overview() {
       )}
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Requests" value={o ? num(o.requests) : '—'} accent="#3987e5" spark={sparkReq} />
-        <Kpi label="Spend" value={o ? usdFromMicros(o.cost.amountMicros) : '—'} accent="#9085e9" spark={sparkCost} />
-        <Kpi label="Tokens" value={o ? num(o.totalTokens) : '—'} accent="#199e70" spark={sparkTok} />
+        <Kpi label="Requests" value={o ? num(o.requests) : '—'} accent="#3987e5" spark={series.map((p) => p.requests)} />
+        <Kpi label="Spend" value={o ? usdFromMicros(o.cost.amountMicros) : '—'} accent="#9085e9" spark={series.map((p) => p.costMicros)} />
+        <Kpi label="Tokens" value={o ? num(o.totalTokens) : '—'} accent="#199e70" spark={series.map((p) => p.totalTokens)} />
         <Kpi label="Cache hit" value={o ? pct(o.cacheHitRate) : '—'} sub={o ? `${num(o.cacheHits)} hits` : undefined} accent="#3987e5" />
         <Kpi label="Avg latency" value={o ? ms(o.avgLatencyMs) : '—'} accent="#d95926" />
         <Kpi label="Error rate" value={o ? pct(o.errorRate) : '—'} sub={o ? `${num(o.errorCount)} errors` : undefined} accent="#d03b3b" />
@@ -61,26 +64,26 @@ export function Overview() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Spend over time" className="lg:col-span-2">
-          {series.length === 0 ? (
-            <StateBlock label="No traffic yet — send a request to POST /v1/chat." />
-          ) : (
+          <QueryState query={usage} isEmpty={!hasTraffic} empty="No traffic yet — send a request to POST /v1/chat." />
+          {hasTraffic && (
             <ResponsiveContainer width="100%" height={280}>
-              <AreaChart data={series} margin={{ left: -12, right: 8, top: 10 }}>
+              <AreaChart data={spend} margin={{ left: -12, right: 8, top: 10 }}>
                 <defs>
                   <linearGradient id="spend" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#3987e5" stopOpacity={0.35} />
                     <stop offset="100%" stopColor="#3987e5" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="var(--grid)" vertical={false} />
-                <XAxis dataKey="period" {...axisProps} />
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis dataKey="period" tickFormatter={dayLabel} minTickGap={24} {...axisProps} />
                 <YAxis {...axisProps} width={48} />
                 <Tooltip
                   contentStyle={tooltipStyle}
                   labelStyle={tooltipLabelStyle}
-                  itemStyle={{ color: 'var(--ink-2)' }}
+                  itemStyle={tooltipItemStyle}
+                  labelFormatter={dayLabel}
                   formatter={(v: number) => [`$${v.toFixed(4)}`, 'spend']}
-                  cursor={{ stroke: 'var(--border-strong)' }}
+                  cursor={{ stroke: BORDER_STRONG }}
                 />
                 <Area type="monotone" dataKey="cost" stroke="#3987e5" fill="url(#spend)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               </AreaChart>
@@ -111,7 +114,7 @@ export function Overview() {
               </div>
             </div>
           ) : (
-            <StateBlock label="—" />
+            <QueryState query={forecast} isEmpty empty="—" />
           )}
         </Card>
       </div>

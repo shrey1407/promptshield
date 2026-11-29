@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import type { MetaInfo } from '../lib/types';
 import { Badge, Card, PageHeader, StateBlock } from '../components/ui';
 import { Icon } from '../components/icons';
@@ -17,7 +17,7 @@ export function GetStarted() {
 
       {meta.isError && (
         <Card>
-          <StateBlock tone="error" label={`Can't reach the gateway: ${(meta.error as Error).message}. Is it running on :8080? Check the API key in Settings.`} />
+          <StateBlock tone="error" label={`Can't reach the gateway: ${errorMessage(meta.error)}. Make sure it's running (pnpm dev starts it locally).`} />
         </Card>
       )}
 
@@ -35,7 +35,8 @@ export function GetStarted() {
 
 function FirstRequest({ meta }: { meta: MetaInfo }) {
   const provider = meta.providers.find((p) => p.configured)?.name ?? meta.defaultProvider;
-  const curl = `curl -X POST http://localhost:8080/v1/chat \\
+  // Same origin as the dashboard: the Vite proxy in dev, nginx in front of the gateway in prod.
+  const curl = `curl -X POST ${window.location.origin}/v1/chat \\
   -H "Authorization: Bearer psk_YOUR_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -61,7 +62,7 @@ function Features({ meta }: { meta: MetaInfo }) {
   const items: Array<{ icon: string; title: string; on: boolean; detail: string }> = [
     { icon: 'usage', title: 'Cost metering', on: true, detail: 'Every request priced in micro-units, rolled up by provider, project, user & model.' },
     { icon: 'cost', title: 'Response cache', on: f.cache.enabled, detail: f.cache.enabled ? `${f.cache.scope} scope · TTL ${f.cache.ttlSeconds}s${f.cache.semantic ? ' · semantic' : ''}` : 'disabled' },
-    { icon: 'security', title: 'Security scanning', on: f.security.enabled, detail: f.security.enabled ? `on violation: ${f.security.onViolation} · injection always blocks` : 'disabled' },
+    { icon: 'security', title: 'Security scanning', on: f.security.enabled, detail: f.security.enabled ? `on violation: ${f.security.onViolation} · ${injectionHandling(f.security.onViolation)}` : 'disabled' },
     { icon: 'health', title: 'Smart routing', on: true, detail: `default: ${f.routing.strategy} · retry ${f.routing.retryMax} · cheapest/fastest/fallback available` },
     { icon: 'alerts', title: 'Rate limiting', on: true, detail: `${f.rateLimit.rpm} rpm data plane · ${f.rateLimit.apiRpm} rpm control plane` },
     { icon: 'budgets', title: 'Budgets & alerts', on: true, detail: 'Reserve-then-settle spend caps with warn/block + threshold alerts.' },
@@ -91,6 +92,11 @@ function Features({ meta }: { meta: MetaInfo }) {
       </div>
     </Card>
   );
+}
+
+/** Injection is blocked in redact and block modes; log mode only records it. */
+function injectionHandling(onViolation: string): string {
+  return onViolation === 'log' ? 'injection recorded, not blocked (log mode)' : 'injection blocked';
 }
 
 function Providers({ meta }: { meta: MetaInfo }) {

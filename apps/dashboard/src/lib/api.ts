@@ -43,21 +43,44 @@ function headers(): Record<string, string> {
   return { authorization: `Bearer ${getToken()}`, 'content-type': 'application/json' };
 }
 
-async function handle<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    // Session expired / invalid → bounce to login.
-    if (res.status === 401) handleUnauthorized();
-    const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    throw new Error(body.error?.message ?? `request failed (${res.status})`);
+/** A non-2xx gateway response, keeping the HTTP status and the envelope's error code. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
   }
+}
+
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** True for the rejection a fetch (or stream read) raises after its AbortSignal fires. */
+export function isAbortError(e: unknown): boolean {
+  return (e as { name?: unknown } | null)?.name === 'AbortError';
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  // Session expired / invalid → bounce to login.
+  if (res.status === 401) handleUnauthorized();
+  const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
+  return new ApiError(body.error?.message ?? `request failed (${res.status})`, res.status, body.error?.code);
+}
+
+async function handle<T>(res: Response): Promise<T> {
+  if (!res.ok) throw await toApiError(res);
   return res.json() as Promise<T>;
 }
 
-async function get<T>(path: string): Promise<T> {
-  return handle<T>(await fetch(path, { headers: headers() }));
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return handle<T>(await fetch(path, { headers: headers(), signal }));
 }
-async function post<T>(path: string, body: unknown): Promise<T> {
-  return handle<T>(await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body) }));
+async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return handle<T>(await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal }));
 }
 async function patch<T>(path: string, body: unknown): Promise<T> {
   return handle<T>(await fetch(path, { method: 'PATCH', headers: headers(), body: JSON.stringify(body) }));
@@ -90,12 +113,14 @@ export interface ChatRequestBody {
 export interface StreamChunk {
   delta?: string;
   finish_reason?: string;
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+  /** Sent on the terminal chunk; `estimated` is true when the provider didn't report usage. */
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number; estimated?: boolean };
 }
 
 /**
  * Stream POST /v1/chat over SSE. Calls onDelta per token chunk; resolves with the final chunk
- * (finish_reason + usage). Throws on gateway error (surfaced as an SSE `error` event or non-2xx).
+ * (finish_reason + usage). Throws an ApiError when the gateway rejects the request up front
+ * (non-2xx JSON), or an Error for a failure after the stream opened (an SSE `error` event).
  */
 export async function chatStream(
   body: ChatRequestBody,
@@ -108,10 +133,8 @@ export async function chatStream(
     body: JSON.stringify({ ...body, params: { ...body.params, stream: true } }),
     signal,
   });
-  if (!res.ok || !res.body) {
-    const errBody = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    throw new Error(errBody.error?.message ?? `request failed (${res.status})`);
-  }
+  if (!res.ok) throw await toApiError(res);
+  if (!res.body) throw new Error('streaming is not supported by this browser');
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -153,7 +176,7 @@ export const api = {
     params?: { temperature?: number; maxTokens?: number };
     summarize?: boolean;
   }) => post<CompareResult>(`/api/compare`, body),
-  chat: (body: ChatRequestBody) => post<ChatResponse>(`/v1/chat`, body),
+  chat: (body: ChatRequestBody, signal?: AbortSignal) => post<ChatResponse>(`/v1/chat`, body, signal),
   overview: (r: Range) => get<Overview>(`/api/analytics/overview${qs(r)}`),
   usage: (r: Range) => get<UsagePoint[]>(`/api/analytics/usage${qs(r)}`),
   cost: (r: Range, groupBy: string) =>
@@ -161,8 +184,10 @@ export const api = {
   latency: (r: Range) => get<Latency>(`/api/analytics/latency${qs(r)}`),
   forecast: () => get<Forecast>(`/api/analytics/forecast`),
   topTeams: (r: Range) => get<CostSlice[]>(`/api/analytics/top-teams${qs(r)}`),
-  logs: (params: Range & { provider?: string; status?: string; limit?: number; cursor?: string }) =>
-    get<LogsPage>(`/api/logs${qs(params)}`),
+  logs: (
+    params: Range & { provider?: string; status?: string; limit?: number; cursor?: string },
+    signal?: AbortSignal,
+  ) => get<LogsPage>(`/api/logs${qs(params)}`, signal),
   explainLog: (body: { provider?: string; model?: string; status?: string; error?: { type?: string; code?: string; message?: string } | null }) =>
     post<ExplainResult>(`/api/logs/explain`, body),
   providers: () => get<{ data: ProviderInfo[] }>(`/api/providers`),
@@ -198,9 +223,20 @@ export const api = {
     post<UserItem>(`/api/users`, body),
   deleteUser: (id: string) => del<{ ok: boolean }>(`/api/users/${id}`),
   getPolicy: () => get<EffectivePolicy>(`/api/settings/policy`),
-  updatePolicy: (patch: {
-    rateLimit?: { requestsPerMin?: number };
-    cache?: { enabled?: boolean; ttlSeconds?: number; scope?: string; semantic?: boolean };
-    security?: { enabled?: boolean; onViolation?: string; scanResponses?: boolean; injectionLlm?: boolean; piiNer?: boolean; secretsScanner?: boolean; fusion?: boolean };
-  }) => put<EffectivePolicy>(`/api/settings/policy`, patch),
+  updatePolicy: (patch: PolicyPatch) => put<EffectivePolicy>(`/api/settings/policy`, patch),
 };
+
+/**
+ * Body of PUT /api/settings/policy. The gateway merges it field by field into the org overlay,
+ * so it should carry only what the operator changed.
+ */
+export interface PolicyPatch {
+  rateLimit?: Partial<Pick<EffectivePolicy['rateLimit'], 'requestsPerMin'>>;
+  cache?: Partial<Pick<EffectivePolicy['cache'], 'enabled' | 'ttlSeconds' | 'scope' | 'semantic'>>;
+  security?: Partial<
+    Pick<
+      EffectivePolicy['security'],
+      'enabled' | 'onViolation' | 'scanResponses' | 'injectionLlm' | 'piiNer' | 'secretsScanner' | 'fusion'
+    >
+  >;
+}

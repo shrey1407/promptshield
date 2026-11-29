@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import { ms, pct, usdFromMicros } from '../lib/format';
-import { Card, PageHeader, StateBlock } from '../components/ui';
+import { Card, PageHeader, QueryState } from '../components/ui';
 
 const BENCH_TARGETS = [
   { provider: 'mock', model: 'mock-1' },
@@ -24,9 +24,10 @@ export function Labs() {
   const runEval = useMutation({
     mutationFn: () => api.runEval(BENCH_TARGETS),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['scorecards'] }),
-    onError: (e) => alert(`Couldn't run benchmark: ${(e as Error).message}`),
+    onError: (e) => alert(`Couldn't run benchmark: ${errorMessage(e)}`),
   });
   const cards = scorecards.data ?? [];
+  const templates = prompts.data ?? [];
 
   return (
     <>
@@ -41,9 +42,8 @@ export function Labs() {
       />
 
       <Card title="Provider scorecards" className="mb-4">
-        {cards.length === 0 ? (
-          <StateBlock label={scorecards.isLoading ? 'Loading…' : 'No runs yet — click “Run benchmark”.'} />
-        ) : (
+        <QueryState query={scorecards} isEmpty={cards.length === 0} empty="No runs yet — click “Run benchmark”." />
+        {cards.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -79,9 +79,10 @@ export function Labs() {
       </Card>
 
       <Card title="Prompt templates (A/B)">
-        {prompts.data && prompts.data.length > 0 ? (
+        <QueryState query={prompts} isEmpty={templates.length === 0} empty="No templates. Create one via POST /api/prompts." />
+        {templates.length > 0 && (
           <div className="space-y-2">
-            {prompts.data.map((t) => (
+            {templates.map((t) => (
               <div key={t.id} className="flex items-center justify-between rounded-lg border border-line bg-surface-raised px-3.5 py-2.5 text-sm">
                 <span className="font-medium text-ink">{t.name}</span>
                 <span className="flex gap-1.5">
@@ -94,8 +95,6 @@ export function Labs() {
               </div>
             ))}
           </div>
-        ) : (
-          <StateBlock label="No templates. Create one via POST /api/prompts." />
         )}
       </Card>
     </>

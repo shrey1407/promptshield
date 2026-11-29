@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { num, usdFromMicros } from '../lib/format';
-import { axisProps, cursorFill, tooltipLabelStyle, tooltipStyle } from '../lib/charts';
-import { Card, PageHeader, StateBlock } from '../components/ui';
+import { GRID, axisProps, cursorFill, tooltipItemStyle, tooltipLabelStyle, tooltipStyle } from '../lib/charts';
+import { Card, PageHeader, QueryState, StateBlock } from '../components/ui';
 
 const GROUPS = [
   { key: 'provider', label: 'Provider' },
@@ -33,6 +33,7 @@ export function Cost() {
               <button
                 key={g.key}
                 onClick={() => setGroupBy(g.key)}
+                aria-pressed={groupBy === g.key}
                 style={{ background: groupBy === g.key ? 'rgba(57,135,229,0.15)' : undefined }}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
                   groupBy === g.key ? 'text-accent' : 'text-ink-3 hover:text-ink-2'
@@ -47,9 +48,8 @@ export function Cost() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title={`Cost by ${groupBy.replace('Id', '')}`} className="lg:col-span-2">
-          {rows.length === 0 ? (
-            <StateBlock label={cost.isLoading ? 'Loading…' : 'No spend in range.'} />
-          ) : (
+          <QueryState query={cost} isEmpty={rows.length === 0} empty="No spend in range." />
+          {rows.length > 0 && (
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={chartData} margin={{ left: -12, right: 8, top: 10 }}>
                 <defs>
@@ -58,13 +58,13 @@ export function Cost() {
                     <stop offset="100%" stopColor="#256abf" />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="var(--grid)" vertical={false} />
+                <CartesianGrid stroke={GRID} vertical={false} />
                 <XAxis dataKey="key" {...axisProps} />
                 <YAxis {...axisProps} width={48} />
                 <Tooltip
                   contentStyle={tooltipStyle}
                   labelStyle={tooltipLabelStyle}
-                  itemStyle={{ color: 'var(--ink-2)' }}
+                  itemStyle={tooltipItemStyle}
                   cursor={cursorFill}
                   formatter={(v: number) => [`$${v.toFixed(4)}`, 'cost']}
                 />

@@ -2,29 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Color tokens are bare RGB channels so Tailwind can apply opacity modifiers
+ * (`text-ink-3/70` → rgb(var(--ink-3) / 0.7)). In raw CSS, wrap them: rgb(var(--ink)).
+ */
 :root {
   color-scheme: dark;
 
   /* Surfaces — cool near-black, distinct from generic slate */
-  --bg: #0a0a0c;
-  --surface-1: #121216;
-  --surface-2: #17171c;
-  --surface-3: #1e1e25;
+  --bg: 10 10 12; /* #0a0a0c */
+  --surface-1: 18 18 22; /* #121216 */
+  --surface-2: 23 23 28; /* #17171c */
+  --surface-3: 30 30 37; /* #1e1e25 */
+
+  /* Hairlines: translucent white, so full colors rather than channels */
   --border: rgba(255, 255, 255, 0.07);
   --border-strong: rgba(255, 255, 255, 0.13);
 
   /* Ink */
-  --ink: #f5f5f7;
-  --ink-2: #9c9ca8;
-  --ink-3: #64646f;
+  --ink: 245 245 247; /* #f5f5f7 */
+  --ink-2: 156 156 168; /* #9c9ca8 */
+  --ink-3: 100 100 111; /* #64646f */
 
   /* Brand accent — blue (series-1) → violet (series-7), both validated hues */
-  --accent: #3987e5;
-  --accent-2: #9085e9;
+  --accent: 57 135 229; /* #3987e5 */
+  --accent-2: 144 133 233; /* #9085e9 */
 
   /* Chart chrome */
-  --grid: #24242b;
-  --axis: #64646f;
+  --grid: 36 36 43; /* #24242b */
+  --axis: 100 100 111; /* #64646f */
 }
 
 * {
@@ -36,7 +42,7 @@ body {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   min-height: 100vh;
   /* Ambient depth — faint blue + violet glows, fixed and recessive */
-  background-color: var(--bg);
+  background-color: rgb(var(--bg));
   background-image:
     radial-gradient(1100px 620px at 12% -8%, rgba(57, 135, 229, 0.1), transparent 60%),
     radial-gradient(900px 600px at 108% 8%, rgba(144, 133, 233, 0.08), transparent 55%);
@@ -53,7 +59,7 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--surface-3);
+  background: rgb(var(--surface-3));
   border-radius: 8px;
   border: 3px solid transparent;
   background-clip: content-box;
@@ -78,7 +84,7 @@ body {
   }
   .btn-primary {
     @apply btn text-white;
-    background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+    background-image: linear-gradient(135deg, rgb(var(--accent)), rgb(var(--accent-2)));
     box-shadow: 0 6px 20px -8px rgba(57, 135, 229, 0.55);
   }
   .btn-primary:hover {

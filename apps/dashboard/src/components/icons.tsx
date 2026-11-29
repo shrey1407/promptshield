@@ -1,4 +1,4 @@
-import type { SVGProps } from 'react';
+import { useId, type SVGProps } from 'react';
 
 const PATHS: Record<string, string> = {
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
@@ -16,6 +16,8 @@ const PATHS: Record<string, string> = {
   models: 'M12 2l8 4.5v9L12 20l-8-4.5v-9zM12 2v18M4 6.5l8 4.5 8-4.5',
   compare: 'M5 20V11M12 20V4M19 20V8M3 20h18',
   keys: 'M15 7a4 4 0 1 1-3.9 5H8v3H5v3H2v-3.5L9.1 10A4 4 0 0 1 15 7zM16.5 8.5h.01',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  close: 'M6 6l12 12M18 6L6 18',
 };
 
 export function Icon({ name, ...props }: { name: string } & SVGProps<SVGSVGElement>) {
@@ -38,26 +40,28 @@ export function Icon({ name, ...props }: { name: string } & SVGProps<SVGSVGEleme
 
 /** Brand shield mark with a subtle gradient. */
 export function ShieldMark({ className = '' }: { className?: string }) {
+  // Per-instance gradient id: the mark can render more than once (sidebar + mobile top bar).
+  const id = `shield${useId().replace(/:/g, '')}`;
   return (
     <svg viewBox="0 0 24 24" width={26} height={26} className={className} aria-hidden>
       <defs>
-        <linearGradient id="shield-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#3987e5" />
           <stop offset="100%" stopColor="#9085e9" />
         </linearGradient>
       </defs>
       <path
         d="M12 2.5l7.5 3.2v5.1c0 4.9-3.2 8.6-7.5 10.7-4.3-2.1-7.5-5.8-7.5-10.7V5.7z"
-        fill="url(#shield-g)"
+        fill={`url(#${id})`}
         opacity="0.18"
       />
       <path
         d="M12 2.5l7.5 3.2v5.1c0 4.9-3.2 8.6-7.5 10.7-4.3-2.1-7.5-5.8-7.5-10.7V5.7z"
         fill="none"
-        stroke="url(#shield-g)"
+        stroke={`url(#${id})`}
         strokeWidth="1.6"
       />
-      <path d="M8.5 12.2l2.4 2.4 4.6-5" fill="none" stroke="url(#shield-g)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.5 12.2l2.4 2.4 4.6-5" fill="none" stroke={`url(#${id})`} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
