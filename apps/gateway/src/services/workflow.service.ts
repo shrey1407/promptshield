@@ -47,7 +47,9 @@ export class WorkflowService {
 
     for (let i = 0; i < steps.length; i += 1) {
       const step = steps[i]!;
-      const content = step.prompt.replace(/\{\{\s*previous\s*\}\}/g, previous);
+      // A replacer function, not a string: model output containing `$&`, `$$` or `$1` must be
+      // inserted literally, not interpreted as replacement patterns.
+      const content = step.prompt.replace(/\{\{\s*previous\s*\}\}/g, () => previous);
       const provider = step.provider ?? this.defaultProvider;
       const ctx: RequestContext = {
         correlationId: `${correlationBase}-s${i}`,

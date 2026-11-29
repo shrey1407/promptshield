@@ -2,17 +2,21 @@
  * EvalService — benchmarks providers against a prompt suite and produces scorecards
  * (pass rate, avg latency, avg cost). Calls adapters directly (not the full pipeline) since a
  * benchmark shouldn't consume budget or cache. Can be run on demand or on a schedule.
- * See docs/15-development-plan.md (P6.3/P6.5).
+ * Providers that can't answer (no API key, or a local server last seen down) are skipped rather
+ * than scored 0%, which would read as the gateway failing. See docs/15-development-plan.md (P6.3/P6.5).
  */
 import {
   type Clock,
   type CredentialResolver,
   type EvalScorecard,
+  type ProviderHealthRepository,
   type ProviderRegistry,
+  type ProviderRuntimeConfig,
   type ScorecardRepository,
   systemClock,
 } from '@promptshield/core';
 import { newId } from '../utils/id';
+import { KEYLESS_PROVIDERS, isUnconfigured } from './health.service';
 
 export interface EvalTarget {
   provider: string;
@@ -37,6 +41,7 @@ export class EvalService {
     private readonly registry: ProviderRegistry,
     private readonly credentials: CredentialResolver,
     private readonly scorecards: ScorecardRepository,
+    private readonly health: ProviderHealthRepository,
     private readonly timeoutMs: number,
     private readonly clock: Clock = systemClock,
   ) {}
@@ -49,7 +54,8 @@ export class EvalService {
     const cards: EvalScorecard[] = [];
     for (const target of targets) {
       const credential = await this.credentials.resolve(target.provider);
-      const adapter = this.registry.create(target.provider, credential);
+      const adapter = this.registry.create(target.provider, credential); // unknown provider → 400
+      if (!(await this.isRunnable(target.provider, credential))) continue; // skipped: no scorecard
 
       let pass = 0;
       let latencySum = 0;
@@ -89,5 +95,12 @@ export class EvalService {
       cards.push(card);
     }
     return cards;
+  }
+
+  /** Has an API key (or needs none) and, for keyless local servers, wasn't last seen down. */
+  private async isRunnable(provider: string, credential: ProviderRuntimeConfig): Promise<boolean> {
+    if (isUnconfigured(provider, credential)) return false;
+    if (!KEYLESS_PROVIDERS.has(provider)) return true;
+    return (await this.health.getByProvider(provider))?.status !== 'down';
   }
 }

@@ -29,8 +29,10 @@ interface OpenAIChatResponse {
 }
 
 interface OpenAIStreamChunk {
-  choices?: Array<{ delta?: { content?: string }; finish_reason?: string }>;
+  choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  /** Some compatible providers (e.g. OpenRouter) report a mid-stream failure as an error payload. */
+  error?: { code?: unknown; type?: string; message?: string };
 }
 
 interface OpenAIEmbeddingResponse {
@@ -64,6 +66,8 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
     this.name = cfg.name;
     this.capabilities = cfg.capabilities ?? { chat: true, stream: true, embeddings: false };
     this.models = cfg.models;
+    // Keyless local servers (vLLM/Ollama) run your own hardware: any model is $0 by definition.
+    this.freeOfCharge = cfg.authScheme === 'none';
   }
 
   protected async invoke(
@@ -99,6 +103,7 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
 
     let content = '';
     let finalUsage: TokenUsage | undefined;
+    let finish: FinishReason | undefined;
     for await (const payload of this.sseLines(res)) {
       if (payload === '[DONE]') break;
       let json: OpenAIStreamChunk;
@@ -107,6 +112,7 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
       } catch {
         continue;
       }
+      if (json.error) this.streamError(json.error, true);
       if (json.usage?.prompt_tokens != null && json.usage.completion_tokens != null) {
         finalUsage = {
           promptTokens: json.usage.prompt_tokens,
@@ -116,14 +122,16 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
         };
       }
       const choice = json.choices?.[0];
+      if (choice?.finish_reason) finish = mapFinish(choice.finish_reason);
       const delta = choice?.delta?.content ?? '';
       if (delta) {
         content += delta;
         yield { delta };
       }
     }
-    // Terminal chunk carries the resolved usage (docs/16-edge-cases.md#streaming).
-    yield { delta: '', finishReason: 'stop', usage: finalUsage ?? this.reconstruct(req, content) };
+    // Terminal chunk carries the real finish reason (a `length` truncation must not read as `stop`)
+    // and the resolved usage (docs/16-edge-cases.md §streaming).
+    yield { delta: '', finishReason: finish ?? 'stop', usage: finalUsage ?? this.reconstruct(req, content) };
   }
 
   async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
@@ -271,6 +279,8 @@ export const mapFinish = (reason: string | undefined): FinishReason => {
       return 'tool_calls';
     case 'content_filter':
       return 'content_filter';
+    case 'error':
+      return 'error';
     default:
       return 'stop';
   }

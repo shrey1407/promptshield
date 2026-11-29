@@ -9,6 +9,7 @@
 import {
   type CredentialResolver,
   type ProviderRegistry,
+  ForbiddenError,
   ProviderError,
 } from '@promptshield/core';
 import { pickAssistant } from './assistant';
@@ -53,9 +54,16 @@ export class ErrorExplainerService {
     private readonly timeoutMs: number,
   ) {}
 
-  async explain(input: ExplainInput): Promise<ExplainResult> {
-    const assistant = await pickAssistant(this.registry, this.credentials, this.defaultProvider);
+  /** `allowedProviders` is the caller's key allowlist (null = any); the explanation honours it. */
+  async explain(input: ExplainInput, allowedProviders: readonly string[] | null = null): Promise<ExplainResult> {
+    const assistant = await pickAssistant(this.registry, this.credentials, this.defaultProvider, allowedProviders);
     if (!assistant) {
+      // Distinguish "this key may not use any configured provider" from "nothing is configured".
+      if (allowedProviders && (await pickAssistant(this.registry, this.credentials, this.defaultProvider))) {
+        throw new ForbiddenError(
+          `this API key's provider allowlist (${allowedProviders.join(', ') || 'empty'}) excludes every provider configured to explain errors`,
+        );
+      }
       throw new ProviderError(
         'No AI provider is configured to generate an explanation. Set a provider API key (e.g. DEEPSEEK_API_KEY) and retry.',
         'none',

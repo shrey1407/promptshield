@@ -25,9 +25,15 @@ interface AnthropicResponse {
 interface AnthropicStreamEvent {
   type?: string;
   message?: { usage?: { input_tokens?: number } };
-  delta?: { type?: string; text?: string };
+  /** content_block_delta → text; message_delta → stop_reason. */
+  delta?: { type?: string; text?: string; stop_reason?: string | null };
   usage?: { output_tokens?: number };
+  /** `event: error` (e.g. overloaded_error) can arrive mid-stream after a 200. */
+  error?: { type?: string; message?: string };
 }
+
+/** In-stream error types that mean the provider (not the request) failed. */
+const RETRYABLE_STREAM_ERRORS = new Set(['overloaded_error', 'api_error', 'rate_limit_error']);
 
 const DEFAULT_BASE_URL = 'https://api.anthropic.com';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -89,6 +95,7 @@ export class AnthropicAdapter extends BaseAdapter {
     let content = '';
     let inputTokens: number | undefined;
     let outputTokens: number | undefined;
+    let finish: FinishReason | undefined;
     for await (const payload of this.sseLines(res)) {
       let evt: AnthropicStreamEvent;
       try {
@@ -96,7 +103,10 @@ export class AnthropicAdapter extends BaseAdapter {
       } catch {
         continue;
       }
-      if (evt.type === 'message_start') {
+      if (evt.type === 'error') {
+        // Never record a truncated answer as a success.
+        this.streamError(evt.error, RETRYABLE_STREAM_ERRORS.has(evt.error?.type ?? ''));
+      } else if (evt.type === 'message_start') {
         inputTokens = evt.message?.usage?.input_tokens ?? inputTokens;
       } else if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
         const delta = evt.delta.text ?? '';
@@ -106,9 +116,14 @@ export class AnthropicAdapter extends BaseAdapter {
         }
       } else if (evt.type === 'message_delta') {
         outputTokens = evt.usage?.output_tokens ?? outputTokens;
+        if (evt.delta?.stop_reason) finish = mapFinish(evt.delta.stop_reason);
       }
     }
-    yield { delta: '', finishReason: 'stop', usage: this.usage(inputTokens, outputTokens, req, content) };
+    yield {
+      delta: '',
+      finishReason: finish ?? 'stop',
+      usage: this.usage(inputTokens, outputTokens, req, content),
+    };
   }
 
   async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
@@ -171,9 +186,12 @@ const mapFinish = (reason: string | undefined): FinishReason => {
     case 'stop_sequence':
       return 'stop';
     case 'max_tokens':
+    case 'model_context_window_exceeded':
       return 'length';
     case 'tool_use':
       return 'tool_calls';
+    case 'refusal':
+      return 'content_filter';
     default:
       return 'stop';
   }

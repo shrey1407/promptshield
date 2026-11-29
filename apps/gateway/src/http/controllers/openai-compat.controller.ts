@@ -26,7 +26,14 @@ import {
   InvalidRequestError,
 } from '@promptshield/core';
 import type { ChatService } from '../../services/chat.service';
-import { authorizeChat, flattenContent, headerProvider, resolveTarget } from './compat-shared';
+import {
+  authorizeChat,
+  flattenContent,
+  headerProvider,
+  openChatStream,
+  resolveTarget,
+  startSse,
+} from './compat-shared';
 
 // ── OpenAI request schema (permissive — tolerate fields we don't use) ─────────────
 const textPart = z.object({ type: z.literal('text'), text: z.string() });
@@ -100,6 +107,8 @@ function toNormalized(dto: OpenAIChatDto, provider: string, model: string): Norm
       stream: dto.stream,
     },
     routing: dto.routing,
+    // OpenAI's end-user id — kept with the request so the usage log can attribute it.
+    ...(dto.user ? { metadata: { user: dto.user } } : {}),
   };
 }
 
@@ -120,6 +129,7 @@ export function openaiChatController(chat: ChatService, registry: ProviderRegist
       }
       const dto = parsed.data;
       const principal = res.locals.principal as AuthPrincipal;
+      authorizeChat(principal);
       const { provider, model } = resolveTarget(
         dto.model,
         dto.provider,
@@ -127,7 +137,6 @@ export function openaiChatController(chat: ChatService, registry: ProviderRegist
         registry,
         defaultProvider,
       );
-      authorizeChat(principal, provider);
 
       const request = toNormalized(dto, provider, model);
       const ctx: RequestContext = {
@@ -142,7 +151,7 @@ export function openaiChatController(chat: ChatService, registry: ProviderRegist
       const id = `chatcmpl-${ctx.correlationId}`;
 
       if (dto.stream) {
-        await streamCompletion(chat, ctx, req, res, next, id, created, !!dto.stream_options?.include_usage);
+        await streamCompletion(chat, ctx, res, id, created, !!dto.stream_options?.include_usage);
         return;
       }
 
@@ -176,39 +185,30 @@ export function openaiChatController(chat: ChatService, registry: ProviderRegist
   };
 }
 
+/** Pre-first-token failures reject from openChatStream (→ the caller's next(err), real status). */
 async function streamCompletion(
   chat: ChatService,
   ctx: RequestContext,
-  req: Request,
   res: Response,
-  next: NextFunction,
   id: string,
   created: number,
   includeUsage: boolean,
 ): Promise<void> {
-  const abort = new AbortController();
-  req.on('close', () => abort.abort());
-
   const frame = (choices: unknown[], usage?: TokenUsage) => {
     const body: Record<string, unknown> = { id, object: 'chat.completion.chunk', created, model: ctx.request.model, choices };
     if (usage) body.usage = usageDto(usage);
     res.write(`data: ${JSON.stringify(body)}\n\n`);
   };
 
+  const stream = await openChatStream(chat, ctx, res);
+  startSse(res);
   try {
-    res.status(200);
-    res.setHeader('content-type', 'text/event-stream');
-    res.setHeader('cache-control', 'no-cache, no-transform');
-    res.setHeader('connection', 'keep-alive');
-    res.setHeader('x-accel-buffering', 'no');
-    res.flushHeaders?.();
-
     // OpenAI opens the stream with a role delta.
     frame([{ index: 0, delta: { role: 'assistant' }, finish_reason: null }]);
 
     let usage: TokenUsage | undefined;
     let finish: FinishReason | undefined;
-    for await (const chunk of chat.handleStream(ctx, abort.signal)) {
+    for await (const chunk of stream) {
       if (chunk.usage) usage = chunk.usage;
       if (chunk.finishReason) finish = chunk.finishReason;
       if (chunk.delta) frame([{ index: 0, delta: { content: chunk.delta }, finish_reason: null }]);
@@ -219,10 +219,7 @@ async function streamCompletion(
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (err) {
-    if (!res.headersSent) {
-      next(err);
-      return;
-    }
+    // Stream already open (a mid-stream failure) — report it in-band and close.
     const message = err instanceof Error ? err.message : 'stream error';
     res.write(`data: ${JSON.stringify({ error: { message, type: 'stream_error' } })}\n\n`);
     res.write('data: [DONE]\n\n');

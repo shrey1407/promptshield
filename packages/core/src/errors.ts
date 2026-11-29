@@ -37,6 +37,18 @@ export class NotFoundError extends DomainError {
   readonly httpStatus = 404;
 }
 
+/** 409 — the request conflicts with current state. `code` names the specific conflict. */
+export class ConflictError extends DomainError {
+  readonly type = 'conflict';
+  readonly httpStatus = 409;
+  constructor(
+    message: string,
+    readonly code: string = 'CONFLICT',
+  ) {
+    super(message);
+  }
+}
+
 export class SecurityBlockedError extends DomainError {
   readonly type = 'security_blocked';
   readonly code = 'SECURITY_BLOCKED';
@@ -61,6 +73,13 @@ export class BudgetExceededError extends DomainError {
   readonly httpStatus = 402;
 }
 
+/** A blocking budget applies but the model has no known price, so its spend can't be metered. */
+export class BudgetUnenforceableError extends DomainError {
+  readonly type = 'budget_unenforceable';
+  readonly code = 'BUDGET_UNENFORCEABLE';
+  readonly httpStatus = 402;
+}
+
 export class ProviderError extends DomainError {
   readonly type = 'provider_error';
   readonly code = 'PROVIDER_ERROR';
@@ -69,6 +88,8 @@ export class ProviderError extends DomainError {
     message: string,
     readonly provider?: string,
     readonly retryable = false,
+    /** Upstream HTTP status, when the provider answered with one. */
+    readonly status?: number,
   ) {
     super(message);
   }

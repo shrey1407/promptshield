@@ -1,6 +1,6 @@
 /**
  * Typed, schema-validated configuration. Fails fast at boot on invalid/missing values
- * (docs/16-edge-cases.md#config) — never starts half-configured.
+ * (docs/16-edge-cases.md §config) — never starts half-configured.
  */
 import { z } from 'zod';
 
@@ -153,6 +153,9 @@ const schema = z.object({
 
   // Phase 4 — hardening, health, billing, credentials.
   API_RATE_LIMIT_RPM: z.coerce.number().int().positive().default(600),
+  // Express `trust proxy` (see parseTrustProxy in http/app.ts): "false", a hop count, or proxy
+  // IPs/CIDRs. Set it behind nginx/an ingress so client IPs (login throttling) aren't the proxy's.
+  TRUST_PROXY: z.string().default('false'),
   HEALTH_PROBE_ENABLED: boolFromString(true),
   HEALTH_PROBE_INTERVAL_MS: z.coerce.number().int().positive().default(30_000),
   BILLING_LOW_CREDIT_USD: z.coerce.number().nonnegative().default(5),

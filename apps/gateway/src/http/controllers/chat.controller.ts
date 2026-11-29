@@ -4,12 +4,18 @@ import {
   type EffectivePolicy,
   type RequestContext,
   costToDecimal,
-  ForbiddenError,
   InvalidRequestError,
 } from '@promptshield/core';
 import type { ChatService } from '../../services/chat.service';
 import type { TemplateService } from '../../services/template.service';
 import { chatRequestSchema, toNormalizedChatRequest } from '../dto';
+import { authorizeChat, openChatStream, startSse } from './compat-shared';
+
+/** The calling app's own end-user id (`metadata.user`), if it sent one. */
+function endUserId(metadata: Record<string, unknown> | undefined): string | undefined {
+  const user = metadata?.user;
+  return typeof user === 'string' && user.trim() ? user.trim() : undefined;
+}
 
 /** POST /v1/chat — the primary data-plane endpoint (non-streaming + SSE streaming). */
 export function chatController(
@@ -27,9 +33,11 @@ export function chatController(
       }
 
       const principal = res.locals.principal as AuthPrincipal;
+      authorizeChat(principal);
       const request = toNormalizedChatRequest(parsed.data, defaultProvider);
 
-      // Phase 6: render a versioned prompt template + assign an A/B variant (sticky per user).
+      // Phase 6: render a versioned prompt template + assign an A/B variant. Sticky per end user
+      // (metadata.user) — the key's owner is the same for every caller, so it can't be the key.
       let abVariant: string | undefined;
       if (parsed.data.prompt_template) {
         const pt = parsed.data.prompt_template;
@@ -37,7 +45,7 @@ export function chatController(
           principal.organizationId,
           pt.id,
           pt.variables ?? {},
-          `${principal.userId}:${pt.id}`,
+          endUserId(parsed.data.metadata),
         );
         request.messages = rendered.messages;
         abVariant = rendered.variantLabel;
@@ -46,7 +54,6 @@ export function chatController(
       if (request.messages.length === 0) {
         throw new InvalidRequestError('messages or prompt_template is required');
       }
-      authorize(principal, request.provider);
 
       const ctx: RequestContext = {
         correlationId: res.locals.correlationId as string,
@@ -58,7 +65,7 @@ export function chatController(
       };
 
       if (request.params?.stream) {
-        await streamResponse(chat, ctx, req, res, next);
+        await streamResponse(chat, ctx, res);
         return;
       }
 
@@ -81,25 +88,12 @@ export function chatController(
   };
 }
 
-async function streamResponse(
-  chat: ChatService,
-  ctx: RequestContext,
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): Promise<void> {
-  const abort = new AbortController();
-  req.on('close', () => abort.abort());
-
+/** Pre-first-token failures reject from openChatStream (→ the caller's next(err), real status). */
+async function streamResponse(chat: ChatService, ctx: RequestContext, res: Response): Promise<void> {
+  const stream = await openChatStream(chat, ctx, res);
+  startSse(res);
   try {
-    res.status(200);
-    res.setHeader('content-type', 'text/event-stream');
-    res.setHeader('cache-control', 'no-cache, no-transform');
-    res.setHeader('connection', 'keep-alive');
-    res.setHeader('x-accel-buffering', 'no'); // don't let proxies buffer SSE
-    res.flushHeaders?.();
-
-    for await (const chunk of chat.handleStream(ctx, abort.signal)) {
+    for await (const chunk of stream) {
       const payload: Record<string, unknown> = { delta: chunk.delta };
       if (chunk.finishReason) payload.finish_reason = chunk.finishReason;
       if (chunk.usage) payload.usage = usageDto(chunk.usage);
@@ -108,11 +102,7 @@ async function streamResponse(
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (err) {
-    if (!res.headersSent) {
-      next(err);
-      return;
-    }
-    // Stream already open — surface the error as an SSE event and close.
+    // Stream already open (a mid-stream failure) — surface the error as an SSE event and close.
     const message = err instanceof Error ? err.message : 'stream error';
     res.write(`event: error\ndata: ${JSON.stringify({ error: { message } })}\n\n`);
     res.end();
@@ -126,13 +116,4 @@ function usageDto(usage: { promptTokens: number; completionTokens: number; total
     total_tokens: usage.totalTokens,
     estimated: usage.estimated ?? false,
   };
-}
-
-function authorize(principal: AuthPrincipal, provider: string): void {
-  if (!principal.scopes.includes('chat')) {
-    throw new ForbiddenError("api key lacks 'chat' scope");
-  }
-  if (principal.allowedProviders && !principal.allowedProviders.includes(provider)) {
-    throw new ForbiddenError(`api key is not allowed to use provider '${provider}'`);
-  }
 }

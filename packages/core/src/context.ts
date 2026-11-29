@@ -1,6 +1,6 @@
 /**
  * RequestContext — the single correlation object threaded through the pipeline and
- * into ChatService. See docs/04-request-lifecycle.md#the-requestcontext-object.
+ * into ChatService. See docs/04-request-lifecycle.md §4.3.
  */
 import type { NormalizedChatRequest } from './chat';
 import type { AuthPrincipal } from './ports';

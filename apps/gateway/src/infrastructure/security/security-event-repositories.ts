@@ -1,5 +1,5 @@
 import type { Collection, Db } from 'mongodb';
-import type { SecurityEvent, SecurityEventRepository } from '@promptshield/core';
+import type { SecurityEvent, SecurityEventRepository, SecurityFeedback } from '@promptshield/core';
 
 export class InMemorySecurityEventRepository implements SecurityEventRepository {
   private readonly events: SecurityEvent[] = [];
@@ -14,6 +14,12 @@ export class InMemorySecurityEventRepository implements SecurityEventRepository 
   }
   async findById(organizationId: string, id: string): Promise<SecurityEvent | null> {
     return this.events.find((e) => e.id === id && e.organizationId === organizationId) ?? null;
+  }
+  async addFeedback(organizationId: string, eventId: string, feedback: SecurityFeedback): Promise<boolean> {
+    const event = this.events.find((e) => e.id === eventId && e.organizationId === organizationId);
+    if (!event || event.feedback?.some((f) => f.userId === feedback.userId)) return false;
+    event.feedback = [...(event.feedback ?? []), feedback];
+    return true;
   }
 }
 
@@ -45,5 +51,14 @@ export class MongoSecurityEventRepository implements SecurityEventRepository {
     if (!d) return null;
     const { _id, ...rest } = d as unknown as { _id: string } & Record<string, unknown>;
     return { id: _id, ...rest } as unknown as SecurityEvent;
+  }
+  async addFeedback(organizationId: string, eventId: string, feedback: SecurityFeedback): Promise<boolean> {
+    // The filter only matches while this user has no vote on the event, so the check and the push
+    // are one atomic document update — concurrent duplicates can't both land.
+    const res = await this.collection.updateOne(
+      { _id: eventId, organizationId, 'feedback.userId': { $ne: feedback.userId } } as never,
+      { $push: { feedback } } as never,
+    );
+    return res.modifiedCount === 1;
   }
 }

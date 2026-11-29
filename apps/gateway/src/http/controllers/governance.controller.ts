@@ -9,8 +9,10 @@ import {
   type BudgetRepository,
   type SecurityCategory,
   type SecurityEventRepository,
+  ConflictError,
   InvalidRequestError,
   NotFoundError,
+  roleAllows,
 } from '@promptshield/core';
 import type { AuditService } from '../../services/audit.service';
 import type { ThresholdService } from '../../services/threshold.service';
@@ -88,8 +90,13 @@ export function governanceController(deps: GovernanceDeps) {
     updateAlert: wrap(async (req, res) => {
       const parsed = alertPatchSchema.safeParse(req.body);
       if (!parsed.success) throw new InvalidRequestError('status must be acknowledged|resolved');
-      const alert = await deps.alerts.setStatus(req.params.id!, parsed.data.status as AlertStatus);
-      if (!alert) throw new InvalidRequestError('alert not found');
+      // Scoped to alerts this org can see, so ids from other tenants 404. Gateway-wide alerts are
+      // shared by every tenant: only admins may acknowledge/resolve them.
+      const canManageGlobal = roleAllows(principal(res).role, 'admin');
+      const alert = await deps.alerts.setStatus(org(res), req.params.id!, parsed.data.status as AlertStatus, canManageGlobal);
+      if (!alert) {
+        throw new NotFoundError(canManageGlobal ? 'alert not found' : 'alert not found (gateway-wide alerts need an admin)');
+      }
       await deps.auditService.record(principal(res), `alert.${parsed.data.status}`, { type: 'alert', id: alert.id });
       return alert;
     }),
@@ -112,6 +119,12 @@ export function governanceController(deps: GovernanceDeps) {
       const category = (ev.topCategory ?? ev.categories[0]?.category) as SecurityCategory | undefined;
       if (ev.fusedScore == null || !category) {
         throw new InvalidRequestError('this event has no fused score to learn from (only cross-layer fusion events do)');
+      }
+      // One vote per (event, user), claimed atomically before the threshold moves — otherwise one
+      // caller could replay a label and drag the org's threshold wherever they like.
+      const vote = { userId: principal(res).userId, label: parsed.data.label, createdAt: new Date() };
+      if (!(await deps.securityEvents.addFeedback(org(res), ev.id, vote))) {
+        throw new ConflictError('you have already labelled this event', 'ALREADY_LABELLED');
       }
       const learned = await deps.thresholdService.recordFeedback(
         org(res),

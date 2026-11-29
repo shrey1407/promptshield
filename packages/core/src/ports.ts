@@ -35,6 +35,8 @@ export interface ProviderAdapter {
   /** Pre-flight prompt-side token estimate (fallback when provider omits usage). */
   countTokens(req: NormalizedChatRequest): TokenUsage;
   estimateCost(usage: TokenUsage, model: ModelId): Cost;
+  /** Whether `estimateCost` has a real price for this model (vs a $0 fallback). Omitted ⇒ known. */
+  hasPricing?(model: ModelId): boolean;
 
   listModels(): ModelDescriptor[];
   healthCheck(ctx: AdapterContext): Promise<HealthProbe>;
@@ -89,6 +91,7 @@ import type {
   Role,
   RollupDimension,
   SecurityEvent,
+  SecurityFeedback,
 } from './entities';
 import type { SecurityCategory } from './events';
 
@@ -273,6 +276,15 @@ export interface SecurityEventRepository {
   list(organizationId: string, limit: number): Promise<SecurityEvent[]>;
   /** Fetch one event within an org (adaptive-threshold feedback needs its fusedScore + category). */
   findById(organizationId: string, id: string): Promise<SecurityEvent | null>;
+  /**
+   * Atomically record one user's label on an event. Returns false — recording nothing — when that
+   * user already labelled it (or the event isn't in the org), so each user gets one vote.
+   */
+  addFeedback(
+    organizationId: string,
+    eventId: string,
+    feedback: SecurityFeedback,
+  ): Promise<boolean>;
 }
 
 /** One learned redact threshold plus how many feedback labels shaped it (drives warmup + display). */
@@ -319,10 +331,15 @@ export interface AlertInput {
 }
 
 export interface AlertRepository {
-  /** Upsert by dedupeKey; `fired` is true when the alert is new or the throttle elapsed. */
+  /** Upsert by (organizationId, dedupeKey); `fired` is true when the alert is new or the throttle elapsed. */
   record(input: AlertInput, throttleSeconds: number): Promise<{ alert: Alert; fired: boolean }>;
+  /** Alerts visible to an org — its own plus gateway-wide (SYSTEM_ORGANIZATION_ID) ones — newest first. */
   list(organizationId: string, limit: number): Promise<Alert[]>;
-  setStatus(id: string, status: AlertStatus): Promise<Alert | null>;
+  /**
+   * Update an alert visible to the org (see `list`); null when there's no such alert. Gateway-wide
+   * alerts are shared by every tenant, so callers pass `includeSystem = false` for non-admins.
+   */
+  setStatus(organizationId: string, id: string, status: AlertStatus, includeSystem?: boolean): Promise<Alert | null>;
 }
 
 export interface AlertChannel {
@@ -353,9 +370,11 @@ export interface ProviderHealthRepository {
 // ── Routing (Phase 5) ─────────────────────────────────────────────────────────
 
 export interface RoutingContext {
-  /** Smoothed latency (ms) for a provider from health snapshots; Infinity if unknown/down. */
+  /** Latency (ms) for a provider from health snapshots. No measurement ⇒ a large finite value (ranks
+   * after every measured provider); unavailable ⇒ Infinity. */
   latencyOf(provider: string): number;
-  /** Estimated cost (micro-units) of a nominal request for (provider, model). */
+  /** Estimated cost (micro-units) of a nominal request for (provider, model); Infinity when the
+   * model's price is unknown (never treated as free). */
   costOf(provider: string, model: string): number;
   /** Monotonic counter for round-robin / balanced strategies. */
   nextTick(): number;

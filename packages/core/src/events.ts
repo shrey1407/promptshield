@@ -118,6 +118,8 @@ export interface RequestCompletedPayload {
   latencyMs: number;
   usage: TokenUsage;
   cost: Cost;
+  /** True when the model has no known price, so `cost` is $0 rather than real spend. */
+  pricingUnknown?: boolean;
   metadata?: Record<string, unknown>;
   /** Present only when LOG_PROMPTS is enabled (may be redacted by the security stage). */
   prompt?: Array<{ role: string; content: string }>;

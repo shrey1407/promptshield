@@ -3,7 +3,8 @@
  * gateway-side AI features (error explanations, comparison summaries). Keyed remote providers are
  * preferred (favoring the gateway default) so we don't route to a local server that probably isn't
  * running; local providers (ollama/vllm) are a last resort; `mock` is never chosen (its echo output
- * can't reason). Returns null when nothing is configured.
+ * can't reason). The assistant spends on the caller's behalf, so with an `allowedProviders`
+ * allowlist it is picked only among providers that key may use. Returns null when none qualifies.
  */
 import type { CredentialResolver, ProviderRegistry } from '@promptshield/core';
 
@@ -19,8 +20,11 @@ export async function pickAssistant(
   registry: ProviderRegistry,
   credentials: CredentialResolver,
   defaultProvider: string,
+  allowedProviders: readonly string[] | null = null,
 ): Promise<Assistant | null> {
-  const all = registry.list().filter((n) => n !== 'mock');
+  const all = registry
+    .list()
+    .filter((n) => n !== 'mock' && (allowedProviders === null || allowedProviders.includes(n)));
   const ordered = [defaultProvider, ...all.filter((n) => n !== defaultProvider)].filter((n) => all.includes(n));
 
   const resolved = await Promise.all(

@@ -3,7 +3,7 @@ import type { RateLimiter, RateLimitResult } from '@promptshield/core';
 
 /**
  * Redis token-bucket rate limiter. The refill+consume is a single atomic Lua script so
- * concurrent gateway replicas can't over- or under-count (docs/16-edge-cases.md#ratelimit).
+ * concurrent gateway replicas can't over- or under-count (docs/16-edge-cases.md §ratelimit).
  */
 const SCRIPT = `
 local key = KEYS[1]

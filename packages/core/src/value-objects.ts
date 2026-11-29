@@ -29,7 +29,7 @@ export const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
 
 /**
  * Money is stored as integer micro-units (1 unit = 1e-6 of the currency) to avoid
- * floating-point drift. See docs/16-edge-cases.md#money.
+ * floating-point drift. See docs/16-edge-cases.md §money.
  */
 export interface Cost {
   amountMicros: number;

@@ -1,14 +1,59 @@
-import type { Collection, Db } from 'mongodb';
-import type { Alert, AlertInput, AlertRepository, AlertStatus } from '@promptshield/core';
+/**
+ * Alert persistence. Both backends share one recurrence rule: a repeat occurrence bumps count +
+ * lastSeen and refreshes the details; an acknowledged alert stays acknowledged (someone is on it),
+ * while a resolved one re-opens as firing and notifies again, throttle or not (it's news).
+ */
+import type { Collection, Db, Document } from 'mongodb';
+import {
+  type Alert,
+  type AlertInput,
+  type AlertRepository,
+  type AlertStatus,
+  SYSTEM_ORGANIZATION_ID,
+} from '@promptshield/core';
 import { newId } from '../../utils/id';
+
+type Recorded = { alert: Alert; fired: boolean };
+
+/** An org sees its own alerts plus gateway-wide ones (provider health, low credits). */
+const isVisibleTo = (alert: Alert, organizationId: string): boolean =>
+  alert.organizationId === organizationId || alert.organizationId === SYSTEM_ORGANIZATION_ID;
+
+/** Notify on a recurrence that re-opens a resolved alert, or once the throttle window has passed. */
+const shouldFire = (previous: AlertStatus, lastSeenAt: Date, now: Date, throttleSeconds: number): boolean =>
+  previous === 'resolved' || now.getTime() - lastSeenAt.getTime() >= throttleSeconds * 1000;
+
+/**
+ * Mongo update for a recurrence. An aggregation pipeline, so the status decision reads the stored
+ * status inside the same atomic write. Values go through $literal so a string starting with '$'
+ * can't be read as a field path.
+ */
+export function recurrenceUpdate(input: AlertInput, now: Date): Document[] {
+  const wasResolved = { $eq: ['$status', 'resolved'] };
+  return [
+    {
+      $set: {
+        count: { $add: ['$count', 1] },
+        lastSeenAt: now,
+        message: { $literal: input.message },
+        severity: { $literal: input.severity },
+        context: { $literal: input.context },
+        status: { $cond: [wasResolved, 'firing', '$status'] },
+        resolvedAt: { $cond: [wasResolved, null, '$resolvedAt'] },
+      },
+    },
+  ];
+}
 
 export class InMemoryAlertRepository implements AlertRepository {
   private readonly byId = new Map<string, Alert>();
+  /** Keyed by (organizationId, dedupeKey) — the same identity as Mongo's unique index. */
   private readonly byDedupe = new Map<string, Alert>();
 
-  async record(input: AlertInput, throttleSeconds: number): Promise<{ alert: Alert; fired: boolean }> {
+  async record(input: AlertInput, throttleSeconds: number): Promise<Recorded> {
     const now = new Date();
-    const existing = this.byDedupe.get(input.dedupeKey);
+    const dedupeId = `${input.organizationId}\u0000${input.dedupeKey}`;
+    const existing = this.byDedupe.get(dedupeId);
     if (!existing) {
       const alert: Alert = {
         id: newId('alert'),
@@ -24,11 +69,11 @@ export class InMemoryAlertRepository implements AlertRepository {
         lastSeenAt: now,
         resolvedAt: null,
       };
-      this.byDedupe.set(input.dedupeKey, alert);
+      this.byDedupe.set(dedupeId, alert);
       this.byId.set(alert.id, alert);
       return { alert, fired: true };
     }
-    const elapsed = now.getTime() - existing.lastSeenAt.getTime();
+    const fired = shouldFire(existing.status, existing.lastSeenAt, now, throttleSeconds);
     existing.count += 1;
     existing.lastSeenAt = now;
     existing.message = input.message;
@@ -38,19 +83,20 @@ export class InMemoryAlertRepository implements AlertRepository {
       existing.status = 'firing';
       existing.resolvedAt = null;
     }
-    return { alert: existing, fired: elapsed >= throttleSeconds * 1000 };
+    return { alert: existing, fired };
   }
 
   async list(organizationId: string, limit: number): Promise<Alert[]> {
     return [...this.byId.values()]
-      .filter((a) => a.organizationId === organizationId)
+      .filter((a) => isVisibleTo(a, organizationId))
       .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
       .slice(0, limit);
   }
 
-  async setStatus(id: string, status: AlertStatus): Promise<Alert | null> {
+  async setStatus(organizationId: string, id: string, status: AlertStatus, includeSystem = true): Promise<Alert | null> {
     const alert = this.byId.get(id);
-    if (!alert) return null;
+    if (!alert || !isVisibleTo(alert, organizationId)) return null;
+    if (!includeSystem && alert.organizationId === SYSTEM_ORGANIZATION_ID) return null;
     alert.status = status;
     alert.resolvedAt = status === 'resolved' ? new Date() : null;
     return alert;
@@ -67,59 +113,68 @@ export class MongoAlertRepository implements AlertRepository {
     await this.collection.createIndex({ organizationId: 1, lastSeenAt: -1 } as never);
   }
 
-  async record(input: AlertInput, throttleSeconds: number): Promise<{ alert: Alert; fired: boolean }> {
+  async record(input: AlertInput, throttleSeconds: number): Promise<Recorded> {
     const now = new Date();
-    const existing = await this.collection.findOne({
+    const recurred = await this.recur(input, now, throttleSeconds);
+    if (recurred) return recurred;
+
+    const doc = {
+      _id: newId('alert') as never,
       organizationId: input.organizationId,
+      type: input.type,
+      severity: input.severity,
+      status: 'firing',
+      message: input.message,
+      context: input.context,
       dedupeKey: input.dedupeKey,
-    } as never);
-    if (!existing) {
-      const doc = {
-        _id: newId('alert') as never,
-        organizationId: input.organizationId,
-        type: input.type,
-        severity: input.severity,
-        status: 'firing',
-        message: input.message,
-        context: input.context,
-        dedupeKey: input.dedupeKey,
-        count: 1,
-        firstSeenAt: now,
-        lastSeenAt: now,
-        resolvedAt: null,
-      };
-      try {
-        await this.collection.insertOne(doc as never);
-        return { alert: mapAlert(doc), fired: true };
-      } catch (err) {
-        if ((err as { code?: number }).code !== 11000) throw err;
-        // lost the race — fall through to update path below
-      }
+      count: 1,
+      firstSeenAt: now,
+      lastSeenAt: now,
+      resolvedAt: null,
+    };
+    try {
+      await this.collection.insertOne(doc as never);
+      return { alert: mapAlert(doc), fired: true };
+    } catch (err) {
+      if ((err as { code?: number }).code !== 11000) throw err;
+      // A concurrent first occurrence inserted it just now: count this one as a recurrence.
+      const raced = await this.recur(input, now, throttleSeconds);
+      if (!raced) throw err;
+      return raced;
     }
-    const prev = (existing ?? (await this.collection.findOne({ organizationId: input.organizationId, dedupeKey: input.dedupeKey } as never))!) as unknown as { _id: unknown; lastSeenAt: Date };
-    const elapsed = now.getTime() - new Date(prev.lastSeenAt).getTime();
-    await this.collection.updateOne({ _id: prev._id } as never, {
-      $inc: { count: 1 },
-      $set: { lastSeenAt: now, message: input.message, severity: input.severity, context: input.context, status: 'firing', resolvedAt: null },
-    });
-    const updated = await this.collection.findOne({ _id: (prev as { _id: unknown })._id } as never);
-    return { alert: mapAlert(updated), fired: elapsed >= throttleSeconds * 1000 };
+  }
+
+  /** Fold a recurrence into the existing alert atomically; null when it doesn't exist yet. */
+  private async recur(input: AlertInput, now: Date, throttleSeconds: number): Promise<Recorded | null> {
+    const before = (await this.collection.findOneAndUpdate(
+      { organizationId: input.organizationId, dedupeKey: input.dedupeKey } as never,
+      recurrenceUpdate(input, now),
+      { returnDocument: 'before' },
+    )) as unknown as { _id: string; status: AlertStatus; lastSeenAt: Date } | null;
+    if (!before) return null;
+    const after = await this.collection.findOne({ _id: before._id } as never);
+    return {
+      alert: mapAlert(after),
+      fired: shouldFire(before.status, new Date(before.lastSeenAt), now, throttleSeconds),
+    };
   }
 
   async list(organizationId: string, limit: number): Promise<Alert[]> {
     const docs = await this.collection
-      .find({ organizationId } as never)
+      .find({ organizationId: { $in: [organizationId, SYSTEM_ORGANIZATION_ID] } } as never)
       .sort({ lastSeenAt: -1 } as never)
       .limit(limit)
       .toArray();
     return docs.map(mapAlert);
   }
 
-  async setStatus(id: string, status: AlertStatus): Promise<Alert | null> {
-    await this.collection.updateOne({ _id: id as never }, {
-      $set: { status, resolvedAt: status === 'resolved' ? new Date() : null },
-    });
-    const doc = await this.collection.findOne({ _id: id as never });
+  async setStatus(organizationId: string, id: string, status: AlertStatus, includeSystem = true): Promise<Alert | null> {
+    const scope = includeSystem ? { $in: [organizationId, SYSTEM_ORGANIZATION_ID] } : organizationId;
+    const doc = await this.collection.findOneAndUpdate(
+      { _id: id, organizationId: scope } as never,
+      { $set: { status, resolvedAt: status === 'resolved' ? new Date() : null } },
+      { returnDocument: 'after' },
+    );
     return doc ? mapAlert(doc) : null;
   }
 }

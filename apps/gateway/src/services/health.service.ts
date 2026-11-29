@@ -2,11 +2,30 @@
  * HealthService — reads the latest provider-health snapshots (written by the monitor worker)
  * and joins them with the registry so every registered provider appears, even unprobed ones.
  */
-import type { ProviderHealthRepository, ProviderRegistry } from '@promptshield/core';
+import type {
+  ProviderHealthRepository,
+  ProviderHealthStatus,
+  ProviderRegistry,
+  ProviderRuntimeConfig,
+} from '@promptshield/core';
+import { OPENAI_COMPATIBLE_PROVIDERS } from '@promptshield/providers';
+
+/**
+ * Providers that work without an API key: the mock and local OpenAI-compatible servers (catalog
+ * `authScheme: 'none'`, i.e. vLLM/Ollama). Every other provider needs one.
+ */
+export const KEYLESS_PROVIDERS: ReadonlySet<string> = new Set([
+  'mock',
+  ...OPENAI_COMPATIBLE_PROVIDERS.filter((p) => p.authScheme === 'none').map((p) => p.name),
+]);
+
+/** True when the provider needs an API key and its credential has none, so it can't serve traffic. */
+export const isUnconfigured = (provider: string, credential: ProviderRuntimeConfig): boolean =>
+  !KEYLESS_PROVIDERS.has(provider) && !credential.apiKey;
 
 export interface ProviderHealthView {
   provider: string;
-  status: 'healthy' | 'degraded' | 'down' | 'unknown';
+  status: ProviderHealthStatus | 'unknown';
   latencyMs: number;
   successRate: number;
   errorRate: number;

@@ -3,6 +3,7 @@ import type { CredentialResolver, ProviderRegistry } from '@promptshield/core';
 import { OPENAI_COMPATIBLE_PROVIDERS } from '@promptshield/providers';
 import { PROMPTSHIELD_VERSION } from '@promptshield/shared';
 import type { Config } from '../../config';
+import { KEYLESS_PROVIDERS, isUnconfigured } from '../../services/health.service';
 
 /** GET /health — liveness. */
 export function healthController() {
@@ -10,9 +11,6 @@ export function healthController() {
     res.status(200).json({ status: 'ok', version: PROMPTSHIELD_VERSION });
   };
 }
-
-/** Providers that run locally and need no API key (always usable if reachable). */
-const LOCAL_PROVIDERS = new Set(['ollama', 'vllm', 'mock']);
 
 /**
  * GET /api/meta — a safe, read-only snapshot of what the gateway is doing right now: active
@@ -30,12 +28,13 @@ export function metaController(
       registry.list().map(async (name) => {
         const adapter = registry.create(name, {});
         const cred = await credentials.resolve(name).catch(() => ({ apiKey: undefined }));
-        const local = LOCAL_PROVIDERS.has(name);
         return {
           name,
           capabilities: adapter.capabilities,
-          local,
-          configured: local || !!cred.apiKey,
+          // Keyless providers (mock + local servers) are usable whenever they're reachable.
+          local: KEYLESS_PROVIDERS.has(name),
+          // Same rule the health monitor uses for 'unconfigured', so the two views agree.
+          configured: !isUnconfigured(name, cred),
         };
       }),
     );

@@ -2,7 +2,7 @@
  * API-key auth strategy. Resolves a bearer token to a tenant principal.
  * Lookups are Redis/memory-cached with a short TTL; revocation is caught within the TTL
  * window (explicit invalidation on key change arrives in Phase 1). Expiry and status are
- * re-checked on every call. See docs/16-edge-cases.md#auth.
+ * re-checked on every call. See docs/16-edge-cases.md §auth.
  */
 import {
   type ApiKey,

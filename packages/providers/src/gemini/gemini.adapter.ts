@@ -21,11 +21,15 @@ interface GeminiResponse {
     content?: { parts?: Array<{ text?: string }> };
     finishReason?: string;
   }>;
+  /** Set (with no candidates) when the prompt itself was blocked. */
+  promptFeedback?: { blockReason?: string };
   usageMetadata?: {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
     totalTokenCount?: number;
   };
+  /** A mid-stream failure arrives as an error payload after the 200. */
+  error?: { code?: number; status?: string; message?: string };
 }
 
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
@@ -78,6 +82,7 @@ export class GeminiAdapter extends BaseAdapter {
 
     let content = '';
     let usageMeta: GeminiResponse['usageMetadata'];
+    let finish: FinishReason | undefined;
     for await (const payload of this.sseLines(res)) {
       let json: GeminiResponse;
       try {
@@ -85,14 +90,21 @@ export class GeminiAdapter extends BaseAdapter {
       } catch {
         continue;
       }
+      if (json.error) {
+        const { status, code, message } = json.error;
+        this.streamError({ type: status, code, message }, (code ?? 500) >= 500);
+      }
       if (json.usageMetadata) usageMeta = json.usageMetadata;
-      const delta = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+      if (json.promptFeedback?.blockReason) finish = 'content_filter';
+      const candidate = json.candidates?.[0];
+      if (candidate?.finishReason) finish = mapFinish(candidate.finishReason);
+      const delta = (candidate?.content?.parts ?? []).map((p) => p.text ?? '').join('');
       if (delta) {
         content += delta;
         yield { delta };
       }
     }
-    yield { delta: '', finishReason: 'stop', usage: this.usage(usageMeta, req, content) };
+    yield { delta: '', finishReason: finish ?? 'stop', usage: this.usage(usageMeta, req, content) };
   }
 
   async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
@@ -159,6 +171,9 @@ const mapFinish = (reason: string | undefined): FinishReason => {
       return 'length';
     case 'SAFETY':
     case 'RECITATION':
+    case 'BLOCKLIST':
+    case 'PROHIBITED_CONTENT':
+    case 'SPII':
       return 'content_filter';
     default:
       return 'stop';

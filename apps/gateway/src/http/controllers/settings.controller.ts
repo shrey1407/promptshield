@@ -83,7 +83,7 @@ export function settingsController(deps: SettingsDeps) {
 
     revokeKey: wrap(async (req, res) => {
       const id = req.params.id;
-      const masked = await deps.apiKeys.revoke(principal(res).organizationId, id);
+      const masked = await deps.apiKeys.revoke(principal(res), id);
       await deps.auditService.record(principal(res), 'apikey.revoked', { type: 'apikey', id });
       return masked;
     }),

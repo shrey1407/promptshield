@@ -27,7 +27,14 @@ import {
   InvalidRequestError,
 } from '@promptshield/core';
 import type { ChatService } from '../../services/chat.service';
-import { authorizeChat, flattenContent, headerProvider, resolveTarget } from './compat-shared';
+import {
+  authorizeChat,
+  flattenContent,
+  headerProvider,
+  openChatStream,
+  resolveTarget,
+  startSse,
+} from './compat-shared';
 
 const textBlock = z.object({ type: z.literal('text'), text: z.string() });
 const contentBlock = z.union([textBlock, z.object({ type: z.string() }).passthrough()]);
@@ -60,6 +67,8 @@ function mapStop(reason: FinishReason | undefined): string {
       return 'max_tokens';
     case 'tool_calls':
       return 'tool_use';
+    case 'content_filter':
+      return 'refusal';
     default:
       return 'end_turn';
   }
@@ -95,6 +104,7 @@ export function anthropicMessagesController(chat: ChatService, registry: Provide
       }
       const dto = parsed.data;
       const principal = res.locals.principal as AuthPrincipal;
+      authorizeChat(principal);
       const { provider, model } = resolveTarget(
         dto.model,
         dto.provider,
@@ -102,7 +112,6 @@ export function anthropicMessagesController(chat: ChatService, registry: Provide
         registry,
         defaultProvider,
       );
-      authorizeChat(principal, provider);
 
       const request = toNormalized(dto, provider, model);
       const ctx: RequestContext = {
@@ -116,7 +125,7 @@ export function anthropicMessagesController(chat: ChatService, registry: Provide
       const id = `msg_${ctx.correlationId}`;
 
       if (dto.stream) {
-        await streamMessage(chat, ctx, req, res, next, id);
+        await streamMessage(chat, ctx, res, id);
         return;
       }
 
@@ -143,27 +152,13 @@ export function anthropicMessagesController(chat: ChatService, registry: Provide
   };
 }
 
-async function streamMessage(
-  chat: ChatService,
-  ctx: RequestContext,
-  req: Request,
-  res: Response,
-  next: NextFunction,
-  id: string,
-): Promise<void> {
-  const abort = new AbortController();
-  req.on('close', () => abort.abort());
-
+/** Pre-first-token failures reject from openChatStream (→ the caller's next(err), real status). */
+async function streamMessage(chat: ChatService, ctx: RequestContext, res: Response, id: string): Promise<void> {
   const event = (name: string, data: unknown) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
 
+  const stream = await openChatStream(chat, ctx, res);
+  startSse(res);
   try {
-    res.status(200);
-    res.setHeader('content-type', 'text/event-stream');
-    res.setHeader('cache-control', 'no-cache, no-transform');
-    res.setHeader('connection', 'keep-alive');
-    res.setHeader('x-accel-buffering', 'no');
-    res.flushHeaders?.();
-
     event('message_start', {
       type: 'message_start',
       message: {
@@ -181,7 +176,7 @@ async function streamMessage(
 
     let usage: TokenUsage | undefined;
     let finish: FinishReason | undefined;
-    for await (const chunk of chat.handleStream(ctx, abort.signal)) {
+    for await (const chunk of stream) {
       if (chunk.usage) usage = chunk.usage;
       if (chunk.finishReason) finish = chunk.finishReason;
       if (chunk.delta) {
@@ -204,10 +199,7 @@ async function streamMessage(
     event('message_stop', { type: 'message_stop' });
     res.end();
   } catch (err) {
-    if (!res.headersSent) {
-      next(err);
-      return;
-    }
+    // Stream already open (a mid-stream failure) — report it in-band and close.
     const message = err instanceof Error ? err.message : 'stream error';
     event('error', { type: 'error', error: { type: 'api_error', message } });
     res.end();

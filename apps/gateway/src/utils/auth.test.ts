@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { hashPassword, signJwt, verifyPassword } from './auth';
 import { JwtAuthStrategy } from '../infrastructure/auth/jwt-auth-strategy';
+import { InMemoryUserRepository } from '../infrastructure/memory/in-memory-repositories';
 
 const SECRET = 'test-secret-abc';
 const NOW = 1_700_000_000_000; // fixed ms
@@ -37,7 +38,9 @@ describe('password hashing', () => {
 });
 
 describe('JWT sign ↔ verify roundtrip (the login → session → api-auth chain)', () => {
-  const strategy = new JwtAuthStrategy(SECRET, fixedClock);
+  const users = new InMemoryUserRepository();
+  void users.insert({ id: 'user_1', organizationId: 'org_1', email: 'u@x.com', name: 'u', role: 'owner', createdAt: new Date(NOW) });
+  const strategy = new JwtAuthStrategy(SECRET, users, fixedClock);
 
   it('a freshly signed token maps to the expected principal', async () => {
     const token = signJwt(

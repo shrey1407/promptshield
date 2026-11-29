@@ -48,6 +48,19 @@ describe('cross-layer fusion', () => {
     expect(r.decision).toBe('block');
   });
 
+  it('honors log mode: an injection is recorded, never blocked (matches the non-fusion path)', () => {
+    const r = fuseSignals(['x'], [[]], true, 0.95, 'log', TH);
+    expect(r.clean).toBe(false);
+    expect(r.decision).toBe('log');
+    expect(r.categories.map((c) => c.category)).toContain('prompt_injection');
+    expect(r.redactedTexts).toBeUndefined();
+  });
+
+  it('block mode blocks a span finding too, as without fusion', () => {
+    const r = fuseSignals(['key sk-abc'], [[span(4, 10, 0.9, 'api_key')]], false, undefined, 'block', TH);
+    expect(r.decision).toBe('block');
+  });
+
   it('reports the top region fused score + category for adaptive feedback', () => {
     const text = 'key sk-abc';
     const r = fuseSignals([text], [[span(4, 10, 0.9, 'api_key')]], false, undefined, 'redact', TH);

@@ -16,10 +16,12 @@ export interface PiiNerDetector {
 
 /**
  * Entity labels the sidecar is asked to find → our categories. Unknown labels are dropped.
- * NOTE: person/name is deliberately NOT mapped — personal names are high-variance and low-risk,
- * so redacting them causes more false positives than value. Add it back here to enable.
+ * Names are the most common free-form PII, so `person` is redacted like addresses. Tune noisy
+ * categories with SECURITY_PII_NER_THRESHOLD or the adaptive per-category thresholds.
  */
 const LABEL_TO_CATEGORY: Record<string, SecurityCategory> = {
+  person: 'person',
+  name: 'person',
   address: 'location',
   'full address': 'location',
   location: 'location',

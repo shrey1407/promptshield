@@ -2,13 +2,14 @@
  * UserService — manage dashboard login users within a tenant (admin-created; this is the
  * "add a teammate" flow, not open self-signup — an infra control plane shouldn't let anyone
  * register). Passwords are scrypt-hashed; the hash is never returned. A user's role can't exceed
- * the creator's, and you can't delete yourself.
+ * the creator's, and you can't delete yourself or anyone who outranks you.
  */
 import {
   type AuthPrincipal,
   type Role,
   type User,
   type UserRepository,
+  ForbiddenError,
   InvalidRequestError,
   NotFoundError,
   roleAllows,
@@ -66,6 +67,10 @@ export class UserService {
     const existing = await this.users.findById(id);
     if (!existing || existing.organizationId !== principal.organizationId) {
       throw new NotFoundError(`user '${id}' not found`);
+    }
+    // Same cap as create: an admin can't remove the owner.
+    if (!roleAllows(principal.role, existing.role)) {
+      throw new ForbiddenError(`a ${principal.role} cannot remove a user with the '${existing.role}' role`);
     }
     await this.users.delete(id);
   }

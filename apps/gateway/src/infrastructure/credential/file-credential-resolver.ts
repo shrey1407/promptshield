@@ -3,7 +3,7 @@
  * shape Kubernetes uses (secrets mounted as files). Reads a JSON map
  *   { "openai": { "apiKey": "...", "baseUrl": "..." }, ... }
  * and re-reads it on a short TTL, so rotating the file rotates credentials without a restart.
- * Falls back to the env resolver for providers not in the file. See docs/16-edge-cases.md#secrets.
+ * Falls back to the env resolver for providers not in the file. See docs/16-edge-cases.md §secrets.
  */
 import { readFile } from 'node:fs/promises';
 import type { CredentialResolver, ProviderName, ProviderRuntimeConfig } from '@promptshield/core';

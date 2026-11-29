@@ -14,6 +14,7 @@ import {
   type Clock,
   type ProviderName,
   type Role,
+  ForbiddenError,
   NotFoundError,
   roleAllows,
   systemClock,
@@ -77,10 +78,15 @@ export class ApiKeyService {
   }
 
   /** Soft-revoke (status → revoked). Takes effect within the auth cache TTL (~30s). */
-  async revoke(organizationId: string, id: string): Promise<MaskedApiKey> {
+  async revoke(principal: AuthPrincipal, id: string): Promise<MaskedApiKey> {
     const existing = await this.repo.findById(id);
-    if (!existing || existing.organizationId !== organizationId) {
+    if (!existing || existing.organizationId !== principal.organizationId) {
       throw new NotFoundError(`api key '${id}' not found`);
+    }
+    // Same cap as create: an admin can't revoke an owner's key.
+    const keyRole = existing.role ?? 'member';
+    if (!roleAllows(principal.role, keyRole)) {
+      throw new ForbiddenError(`a ${principal.role} cannot revoke a key with the '${keyRole}' role`);
     }
     const updated = await this.repo.update(id, { status: 'revoked' });
     // Best-effort: drop the cached principal so revocation is immediate, not TTL-bound.

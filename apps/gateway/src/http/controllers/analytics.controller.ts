@@ -98,6 +98,7 @@ export function analyticsController(service: AnalyticsService) {
           latency_ms: r.latencyMs,
           usage: r.usage,
           cost: { amount: costToDecimal(r.cost), currency: r.cost.currency },
+          pricing_unknown: r.pricingUnknown ?? false,
           error: r.error ?? null,
           prompt: r.prompt ?? null,
           response: r.response ?? null,

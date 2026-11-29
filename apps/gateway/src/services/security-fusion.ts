@@ -126,7 +126,10 @@ export function fuseSignals(
     return { clean: true, decision: 'allow', severity: 'low', categories: [] };
   }
 
-  const decision: SecurityDecision = blocked ? 'block' : onViolation === 'log' ? 'log' : onViolation;
+  // Same action semantics as the non-fusion path: `log` records and never blocks (an injection
+  // included); otherwise an injection past the block threshold blocks, and anything else follows
+  // the policy action.
+  const decision: SecurityDecision = onViolation === 'log' ? 'log' : blocked ? 'block' : onViolation;
   const severity = blocked || maxFused >= 0.8 ? 'high' : maxFused >= 0.55 ? 'medium' : 'low';
   const categories = [...counts.entries()].map(([category, count]) => ({ category, count }));
   const sample = redactedTexts.join(' ⏎ ').slice(0, 1000);

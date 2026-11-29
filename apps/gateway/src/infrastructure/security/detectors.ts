@@ -1,7 +1,7 @@
 /**
  * Built-in security detectors. Each scans text for one category and returns spans.
  * Span-based detections (PII/secrets) can be redacted; prompt-injection is flag-only.
- * See docs/16-edge-cases.md#security.
+ * See docs/16-edge-cases.md §security.
  */
 import type { Detection, Detector, DetectorRegistry } from '@promptshield/core';
 

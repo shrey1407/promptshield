@@ -4,7 +4,7 @@ import type { CacheStore, Logger } from '@promptshield/core';
 /**
  * Redis-backed CacheStore (CACHE=redis). Best-effort: a Redis outage degrades to
  * cache-bypass (miss-through) rather than failing the request. See
- * docs/17-production-readiness.md#resilience.
+ * docs/17-production-readiness.md §resilience.
  */
 export class RedisCacheStore implements CacheStore {
   constructor(

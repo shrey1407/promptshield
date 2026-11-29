@@ -25,10 +25,11 @@ import type {
   LearnedThreshold,
   Logger,
   SecurityCategory,
+  SecurityFeedbackLabel,
   ThresholdRepository,
 } from '@promptshield/core';
 
-export type FeedbackLabel = 'tp' | 'fp';
+export type FeedbackLabel = SecurityFeedbackLabel;
 
 /** Categories we must not learn to miss — the learned threshold is capped low so it stays sensitive. */
 const HIGH_RISK: ReadonlySet<SecurityCategory> = new Set<SecurityCategory>([

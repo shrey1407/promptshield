@@ -94,7 +94,8 @@ export class ComparisonService {
     private readonly clock: Clock = systemClock,
   ) {}
 
-  async compare(input: CompareInput): Promise<CompareResult> {
+  /** `allowedProviders` is the caller's key allowlist (null = any); the AI summary honours it. */
+  async compare(input: CompareInput, allowedProviders: readonly string[] | null = null): Promise<CompareResult> {
     const samples = Math.max(1, Math.min(5, input.samples ?? 3));
     const temperature = input.params?.temperature ?? 0;
     // Cap output like the main chat path so providers don't reserve their full max output.
@@ -111,7 +112,7 @@ export class ComparisonService {
     let summary: string | undefined;
     let summaryVia: { provider: string; model: string } | undefined;
     if (input.summarize !== false && ok.length >= 2) {
-      const s = await this.summarize(results).catch(() => undefined);
+      const s = await this.summarize(results, allowedProviders).catch(() => undefined);
       if (s) {
         summary = s.text;
         summaryVia = s.via;
@@ -230,9 +231,10 @@ export class ComparisonService {
 
   private async summarize(
     results: CandidateResult[],
+    allowedProviders: readonly string[] | null,
   ): Promise<{ text: string; via: { provider: string; model: string } } | undefined> {
-    const assistant = await pickAssistant(this.registry, this.credentials, this.defaultProvider);
-    if (!assistant) return undefined;
+    const assistant = await pickAssistant(this.registry, this.credentials, this.defaultProvider, allowedProviders);
+    if (!assistant) return undefined; // nothing configured, or nothing this key may use: no summary
     const adapter = this.registry.create(assistant.provider, assistant.credential);
 
     const table = results

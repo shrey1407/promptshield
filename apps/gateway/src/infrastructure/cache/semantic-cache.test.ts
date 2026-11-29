@@ -22,6 +22,17 @@ describe('InMemorySemanticCache', () => {
     expect(await cache.lookup('scope-b', 'hello world', 0.5)).toBeNull();
   });
 
+  it('bounds the number of scopes, evicting the least recently written', async () => {
+    const cache = new InMemorySemanticCache(undefined, 2);
+    await cache.store('a', 'hello world', 'A', 60);
+    await cache.store('b', 'hello world', 'B', 60);
+    await cache.store('a', 'hello again', 'A2', 60); // refreshes scope a
+    await cache.store('c', 'hello world', 'C', 60); // evicts b, the least recent
+    expect(await cache.lookup('b', 'hello world', 0.5)).toBeNull();
+    expect(await cache.lookup('a', 'hello world', 0.9)).toBe('A');
+    expect(await cache.lookup('c', 'hello world', 0.9)).toBe('C');
+  });
+
   it('produces L2-normalized embeddings', () => {
     const v = localEmbed('the quick brown fox');
     const norm = Math.sqrt(v.reduce((s, x) => s + x * x, 0));

@@ -1,9 +1,10 @@
 /**
  * SecurityService — runs the configured detectors over request text, aggregates findings,
  * decides an action per policy, and (for redact) masks the offending spans.
- * See docs/03-core-modules.md (Security) and docs/16-edge-cases.md#security.
+ * See docs/03-core-modules.md (Security) and docs/16-edge-cases.md §security.
  */
 import type {
+  ChatRole,
   Detection,
   DetectorRegistry,
   SecurityCategory,
@@ -35,6 +36,44 @@ export interface ScanResult {
 
 const SEVERITY_RANK = { low: 0, medium: 1, high: 2 } as const;
 
+/** Injection-classifier input budget: the whole window, and the most any one turn may take. */
+const CLASSIFIER_MAX_CHARS = 8000;
+const CLASSIFIER_TURN_MAX_CHARS = 4000;
+const TURN_SEPARATOR = '\n\n---\n\n';
+
+/** Cap one turn, keeping its head and tail — an injection is often appended to a long benign text. */
+function capTurn(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const half = Math.floor((max - 3) / 2);
+  return `${text.slice(0, half)}\n…\n${text.slice(-half)}`;
+}
+
+/**
+ * Classification priority: what the user wrote first, then tool/RAG output (the indirect-injection
+ * channel), then operator-authored system/assistant turns. Text without a role (embeddings input,
+ * a model response) counts as user input.
+ */
+function classifierPriority(role: ChatRole | undefined): number {
+  if (role === undefined || role === 'user') return 0;
+  return role === 'tool' ? 1 : 2;
+}
+
+/**
+ * What the injection classifier sees: every turn, ordered by priority (user → tool → system/assistant)
+ * and latest first within a tier, each capped, filling an 8k-char window. A long system or RAG prompt
+ * can't push the user's turn out of the window (the old system-first join + prefix slice did — a
+ * bypass), while tool output still gets classified when there's room.
+ */
+export function classifierInput(texts: string[], roles?: ReadonlyArray<ChatRole | undefined>): string {
+  return texts
+    .map((text, index) => ({ text, priority: classifierPriority(roles?.[index]), index }))
+    .filter((t) => t.text.trim())
+    .sort((a, b) => a.priority - b.priority || b.index - a.index)
+    .map((t) => capTurn(t.text, CLASSIFIER_TURN_MAX_CHARS))
+    .join(TURN_SEPARATOR)
+    .slice(0, CLASSIFIER_MAX_CHARS);
+}
+
 export class SecurityService {
   constructor(
     private readonly detectors: DetectorRegistry,
@@ -52,7 +91,16 @@ export class SecurityService {
     return this.thresholdService !== undefined;
   }
 
-  async scan(texts: string[], policy: SecurityPolicy, organizationId?: string): Promise<ScanResult> {
+  /**
+   * Scan texts against the policy. `roles` (index-aligned with `texts`) tells the injection
+   * classifier which turns are user-authored; omitted ⇒ every text is treated as user input.
+   */
+  async scan(
+    texts: string[],
+    policy: SecurityPolicy,
+    organizationId?: string,
+    roles?: ReadonlyArray<ChatRole | undefined>,
+  ): Promise<ScanResult> {
     const enabled = new Set(policy.detectors);
     const activeDetectors = this.detectors
       .all()
@@ -67,7 +115,7 @@ export class SecurityService {
     //   • piiNer — multilingual free-form PII (names/addresses/orgs) the regex can't match
     //   • secretsScanner — Gitleaks long-tail secrets
     //   • injectionClassifier — model 2nd pass, only when the regex found no injection (else it's
-    //     already blocking), one call on the joined text
+    //     already blocking), one call over the user-authored turns (see classifierInput)
     const heuristicInjection = perText.flat().some((d) => d.category === 'prompt_injection');
     let injectionScore: number | undefined;
     const passes: Array<Promise<void>> = [];
@@ -78,10 +126,10 @@ export class SecurityService {
       passes.push(...texts.map(async (t, i) => { perText[i]!.push(...(await this.secretsScanner!.scan(t))); }));
     }
     if (this.injectionClassifier && policy.injectionLlm && !heuristicInjection && texts.length > 0) {
-      const joined = texts.filter((t) => t.trim()).join('\n\n---\n\n').slice(0, 8000);
-      if (joined) {
+      const input = classifierInput(texts, roles);
+      if (input) {
         passes.push(
-          this.injectionClassifier.classify(joined).then((verdict) => {
+          this.injectionClassifier.classify(input).then((verdict) => {
             injectionScore = verdict.score; // kept for fusion
             // Non-fusion path keeps the flag-then-block behaviour; fusion consumes the score instead.
             if (!policy.fusion && verdict.injection) (perText[0] ??= []).push({ category: 'prompt_injection', severity: 'high', start: 0, end: 0 });

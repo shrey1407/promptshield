@@ -33,12 +33,15 @@ import {
 export function createApp(c: Container): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Behind nginx/an ingress, trust the proxy hop(s) so req.ip — and so the per-IP login throttle —
+  // sees the real client instead of the proxy (otherwise every user shares one bucket).
+  app.set('trust proxy', parseTrustProxy(c.config.TRUST_PROXY));
   app.use(securityHeaders());
   app.use(compression());
-  app.use(express.json({ limit: '2mb' }));
 
-  // Stage 1 for every request.
+  // Stage 1 for every request — before body parsing, so a rejected body still gets a correlation id.
   app.use(requestContext(c.logger));
+  app.use(express.json({ limit: '2mb' }));
 
   // Public liveness.
   app.get('/health', healthController());
@@ -66,6 +69,7 @@ export function createApp(c: Container): Express {
     '/audio/transcriptions',
     limiter,
     audioTranscriptionController({
+      registry: c.registry,
       credentials: c.credentials,
       events: c.events,
       defaultProvider: c.config.DEFAULT_PROVIDER,
@@ -141,7 +145,8 @@ export function createApp(c: Container): Express {
   api.get('/eval/scorecards', ai.listScorecards);
   api.post('/eval/run', requireRole('admin'), ai.runEval);
   api.post('/security/analyze', ai.analyze);
-  api.post('/logs/explain', ai.explainError);
+  // Explain calls a model on the gateway's keys, so it needs member+ like compare.
+  api.post('/logs/explain', requireRole('member'), ai.explainError);
   // Provider comparison — runs the same prompt across selected providers (real calls, so member+).
   api.post('/compare', requireRole('member'), ai.compare);
 
@@ -164,4 +169,17 @@ export function createApp(c: Container): Express {
   app.use(notFoundHandler());
   app.use(errorHandler(c.logger));
   return app;
+}
+
+/**
+ * TRUST_PROXY → Express `trust proxy`: "false" (default), a hop count ("1" behind one proxy), or a
+ * comma-separated list of proxy IPs/CIDRs ("loopback, 10.0.0.0/8"). "true" trusts every hop, which
+ * lets any client spoof X-Forwarded-For — only use it when nothing can reach the gateway directly.
+ */
+export function parseTrustProxy(raw: string): boolean | number | string {
+  const value = raw.trim();
+  if (value === '' || value.toLowerCase() === 'false') return false;
+  if (value.toLowerCase() === 'true') return true;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value;
 }

@@ -65,7 +65,8 @@ export interface ApiKey {
   lastUsedAt?: Date | null;
 }
 
-export type RequestStatus = 'success' | 'error' | 'cached' | 'blocked' | 'rate_limited';
+/** `cancelled`: the client disconnected mid-stream; usage/cost cover only what was generated. */
+export type RequestStatus = 'success' | 'error' | 'cached' | 'blocked' | 'rate_limited' | 'cancelled';
 
 /** One row per gateway request — the usage log. */
 export interface RequestRecord {
@@ -82,6 +83,8 @@ export interface RequestRecord {
   latencyMs: number;
   usage: TokenUsage;
   cost: Cost;
+  /** True when the model has no known price, so `cost` is $0 rather than real spend. */
+  pricingUnknown?: boolean;
   error?: { type: string; code: string; message?: string } | null;
   metadata?: Record<string, unknown>;
   /** Captured only when LOG_PROMPTS is enabled (may be redacted by the security stage). */
@@ -163,8 +166,21 @@ export interface SecurityEvent {
   /** Fusion: the top region's fused confidence + its category — the label target for feedback. */
   fusedScore?: number | null;
   topCategory?: SecurityCategory | null;
+  /** Operator labels for the adaptive-threshold loop — at most one per user. */
+  feedback?: SecurityFeedback[];
   createdAt: Date;
 }
+
+export type SecurityFeedbackLabel = 'tp' | 'fp';
+
+export interface SecurityFeedback {
+  userId: string;
+  label: SecurityFeedbackLabel;
+  createdAt: Date;
+}
+
+/** Owner of gateway-wide records (provider-health + low-credit alerts); every org can see them. */
+export const SYSTEM_ORGANIZATION_ID = 'system';
 
 export type AlertStatus = 'firing' | 'acknowledged' | 'resolved';
 

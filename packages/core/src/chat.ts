@@ -87,7 +87,8 @@ export interface ProviderCapabilities {
   embeddings: boolean;
 }
 
-export type ProviderHealthStatus = 'healthy' | 'degraded' | 'down';
+/** `unconfigured`: the provider needs an API key and has none — not probed, never alerts. */
+export type ProviderHealthStatus = 'healthy' | 'degraded' | 'down' | 'unconfigured';
 
 export interface HealthProbe {
   status: ProviderHealthStatus;

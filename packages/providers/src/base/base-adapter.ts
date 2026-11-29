@@ -24,7 +24,18 @@ import {
 /** Rough token estimate (~4 chars/token). Fallback only; provider usage wins. */
 export const estimateTokens = (text: string): number => Math.max(1, Math.ceil(text.length / 4));
 
-/** Minimal per-adapter circuit breaker. Opens after N failures, cools down, half-opens. */
+/**
+ * Whether an error says the provider itself is unhealthy: 5xx, timeouts, network failures. Caller
+ * errors (any 4xx — a bogus model, bad params, or a 429, which has its own retry/backoff) never
+ * count: the breaker is shared by every tenant, so one tenant's bad requests must not trip it.
+ */
+const isProviderFault = (err: unknown): boolean => {
+  if (err instanceof ProviderTimeoutError || err instanceof ProviderUnavailableError) return true;
+  if (err instanceof ProviderError) return err.status !== undefined ? err.status >= 500 : err.retryable;
+  return false;
+};
+
+/** Minimal per-adapter circuit breaker. Opens after N provider faults, cools down, half-opens. */
 class CircuitBreaker {
   private failures = 0;
   private openedAt = 0;
@@ -47,8 +58,10 @@ class CircuitBreaker {
       this.openedAt = 0;
       return result;
     } catch (err) {
-      this.failures += 1;
-      if (this.failures >= this.threshold) this.openedAt = Date.now();
+      if (isProviderFault(err)) {
+        this.failures += 1;
+        if (this.failures >= this.threshold) this.openedAt = Date.now();
+      }
       throw err;
     }
   }
@@ -109,6 +122,20 @@ export abstract class BaseAdapter {
    * as unknown rather than a wrong guess. Subclasses may override with a representative default. */
   protected fallbackPricing: ModelPricing = { inputPer1kMicros: 0, outputPer1kMicros: 0, currency: 'USD' };
 
+  /** Free by nature (local servers, mock): every model costs $0, and that's a known price. */
+  protected freeOfCharge = false;
+
+  /**
+   * Whether this model has a real price. Models missing from the catalog fall back to
+   * `fallbackPricing`, and a paid provider's $0 catalog entry is a placeholder ("set from your
+   * plan") — both are unknown, so callers can flag the $0 cost and refuse to enforce budgets on it.
+   */
+  hasPricing(model: ModelId): boolean {
+    if (this.freeOfCharge) return true;
+    const p = this.models.find((x) => x.id === model)?.pricing;
+    return p !== undefined && (p.inputPer1kMicros > 0 || p.outputPer1kMicros > 0);
+  }
+
   protected pricingFor(model: ModelId): ModelPricing {
     const m = this.models.find((x) => x.id === model);
     if (m) return m.pricing;
@@ -131,15 +158,7 @@ export abstract class BaseAdapter {
       body: JSON.stringify(body),
       signal: ctx.signal,
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      const retryable = res.status === 429 || res.status >= 500;
-      throw new ProviderError(
-        `${this.name} responded ${res.status}: ${text.slice(0, 300)}`,
-        this.name,
-        retryable,
-      );
-    }
+    if (!res.ok) throw await this.httpError(res);
     return res.json();
   }
 
@@ -156,16 +175,20 @@ export abstract class BaseAdapter {
       body: JSON.stringify(body),
       signal: ctx.signal,
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new ProviderError(
-        `${this.name} responded ${res.status}: ${text.slice(0, 300)}`,
-        this.name,
-        res.status === 429 || res.status >= 500,
-      );
-    }
+    if (!res.ok) throw await this.httpError(res);
     if (!res.body) throw new ProviderError(`${this.name} returned no stream body`, this.name);
     return res;
+  }
+
+  /** Non-2xx → ProviderError carrying the status (retryable on 429/5xx; only 5xx trips the breaker). */
+  private async httpError(res: Response): Promise<ProviderError> {
+    const text = await res.text().catch(() => '');
+    return new ProviderError(
+      `${this.name} responded ${res.status}: ${text.slice(0, 300)}`,
+      this.name,
+      res.status === 429 || res.status >= 500,
+      res.status,
+    );
   }
 
   /** Yield the payload after each SSE `data:` line (works for OpenAI/Anthropic/Gemini SSE). */
@@ -173,6 +196,7 @@ export abstract class BaseAdapter {
     const reader = (res.body as ReadableStream<Uint8Array>).getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let drained = false;
     try {
       for (;;) {
         const { done, value } = await reader.read();
@@ -185,11 +209,25 @@ export abstract class BaseAdapter {
           if (line.startsWith('data:')) yield line.slice(5).trim();
         }
       }
+      drained = true;
       const rest = buffer.trim();
       if (rest.startsWith('data:')) yield rest.slice(5).trim();
     } finally {
+      // Stopped early (consumer returned, or an error): cancel the body so the upstream request —
+      // and the generation it's billing for — ends too, instead of just dropping our reference.
+      if (!drained) await reader.cancel().catch(() => undefined);
       reader.releaseLock();
     }
+  }
+
+  /** Throw a provider-reported in-stream error (an SSE error event after a 200) as a ProviderError. */
+  protected streamError(detail: { type?: string; code?: unknown; message?: string } | undefined, retryable: boolean): never {
+    const label = detail?.type ?? (detail?.code != null ? String(detail.code) : 'error');
+    throw new ProviderError(
+      `${this.name} stream error (${label}): ${(detail?.message ?? 'unknown error').slice(0, 300)}`,
+      this.name,
+      retryable,
+    );
   }
 
   protected mapError(err: unknown): DomainError {

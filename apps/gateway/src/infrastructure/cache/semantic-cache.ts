@@ -3,12 +3,16 @@
  * previous one (cosine ≥ threshold). This in-memory implementation uses a dependency-free
  * local embedding (hashed char-trigrams) and a per-scope vector list; production swaps in a
  * real embeddings model + vector DB behind the same SemanticCache port. Conservative by
- * design: high threshold, deterministic-only, opt-in. See docs/16-edge-cases.md#cache.
+ * design: high threshold, deterministic-only, opt-in. Callers make the scope key carry every
+ * exact-match dimension (model, params, system prompt — see services/cache-key.ts), so lookups
+ * only ever compare like with like. See docs/16-edge-cases.md §cache.
  */
 import type { SemanticCache } from '@promptshield/core';
 
 const DIM = 256;
 const MAX_PER_SCOPE = 500;
+/** Scopes are fine-grained (one per model/params/context), so bound them too: LRU-evict past this. */
+const MAX_SCOPES = 2_000;
 
 /** Deterministic local embedding: hashed char-trigram bag, L2-normalized. */
 export function localEmbed(text: string): number[] {
@@ -42,9 +46,13 @@ interface Entry {
 }
 
 export class InMemorySemanticCache implements SemanticCache {
+  /** Insertion-ordered: the first key is the least recently written scope. */
   private readonly byScope = new Map<string, Entry[]>();
 
-  constructor(private readonly embed: (text: string) => number[] = localEmbed) {}
+  constructor(
+    private readonly embed: (text: string) => number[] = localEmbed,
+    private readonly maxScopes = MAX_SCOPES,
+  ) {}
 
   async lookup(scopeKey: string, text: string, threshold: number): Promise<string | null> {
     const list = this.byScope.get(scopeKey);
@@ -65,9 +73,14 @@ export class InMemorySemanticCache implements SemanticCache {
   }
 
   async store(scopeKey: string, text: string, value: string, ttlSeconds: number): Promise<void> {
-    const list = this.byScope.get(scopeKey) ?? [];
-    list.push({ vec: this.embed(text), value, expiresAt: Date.now() + ttlSeconds * 1000 });
+    const now = Date.now();
+    const list = (this.byScope.get(scopeKey) ?? []).filter((e) => e.expiresAt >= now);
+    list.push({ vec: this.embed(text), value, expiresAt: now + ttlSeconds * 1000 });
     if (list.length > MAX_PER_SCOPE) list.shift();
+    this.byScope.delete(scopeKey); // re-insert so this scope becomes the most recent
     this.byScope.set(scopeKey, list);
+    if (this.byScope.size > this.maxScopes) {
+      this.byScope.delete(this.byScope.keys().next().value!);
+    }
   }
 }

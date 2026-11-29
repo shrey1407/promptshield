@@ -16,6 +16,7 @@ import { BaseAdapter, estimateTokens } from '../base/base-adapter';
 export class MockAdapter extends BaseAdapter {
   readonly name = 'mock';
   capabilities = { chat: true, stream: true, embeddings: false };
+  protected freeOfCharge = true; // every mock model id is free — a known price, not a missing one
   protected models: ModelDescriptor[] = [
     {
       id: 'mock-1',

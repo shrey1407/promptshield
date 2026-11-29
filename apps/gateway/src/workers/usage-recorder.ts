@@ -37,6 +37,7 @@ export function registerUsageRecorder(
       latencyMs: p.latencyMs,
       usage: p.usage,
       cost: p.cost,
+      ...(p.pricingUnknown ? { pricingUnknown: true } : {}), // cost is $0 only because the model is unpriced
       error: null,
       metadata: p.metadata,
       prompt: p.prompt ?? null,

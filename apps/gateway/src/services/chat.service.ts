@@ -1,8 +1,9 @@
 /**
  * ChatService — orchestrates one chat request end-to-end (docs/04-request-lifecycle.md).
- * Exact cache → semantic cache → routing (ordered candidates) → provider call with retry +
- * cross-provider fallback → normalize → cost → cache store → emit events. Budget is reserved
- * once and settled/released around the whole attempt. Provider- and DB-agnostic.
+ * Provider allowlist → security scan → exact cache → semantic cache → routing (ordered
+ * candidates) → provider call with retry + cross-provider fallback → normalize → cost → cache
+ * store → emit events. Budget is reserved once and settled/released around the whole attempt.
+ * Provider- and DB-agnostic.
  */
 import {
   type CacheEntryRepository,
@@ -17,16 +18,21 @@ import {
   type NormalizedChatResponse,
   type NormalizedChunk,
   type ProviderAdapter,
+  type ProviderRegistry,
+  type ProviderRuntimeConfig,
   type RequestContext,
   type RequestCompletedPayload,
   type RequestFailedPayload,
+  type RequestStatus,
+  type RoutingCandidate,
   type SecurityAction,
   type SecurityViolationPayload,
   type SemanticCache,
   type TokenUsage,
+  emptyUsage,
   isDomainError,
   makeEvent,
-  BudgetExceededError,
+  ForbiddenError,
   ProviderError,
   ProviderTimeoutError,
   ProviderUnavailableError,
@@ -36,10 +42,10 @@ import {
 } from '@promptshield/core';
 import type { PolicyService } from './policy.service';
 import type { SecurityService } from './security.service';
-import type { BudgetService } from './budget.service';
+import type { BudgetReservation, BudgetService } from './budget.service';
 import type { RoutingService } from './routing.service';
 import type { PromptOptimizer } from './prompt-optimizer';
-import { cacheKey, isCacheable } from './cache-key';
+import { cacheKey, isCacheable, semanticKey } from './cache-key';
 
 export interface ChatResult {
   response: NormalizedChatResponse;
@@ -50,7 +56,7 @@ export interface ChatResult {
 }
 
 export interface ChatServiceDeps {
-  registry: import('@promptshield/core').ProviderRegistry;
+  registry: ProviderRegistry;
   cache: CacheStore;
   events: EventBus;
   logger: Logger;
@@ -74,6 +80,29 @@ export interface ChatServiceDeps {
   clock?: Clock;
 }
 
+/** The candidate that answered (or is streaming) a request. */
+interface ServedTarget extends RoutingCandidate {
+  adapter: ProviderAdapter;
+}
+
+/** A cached answer plus the candidate that produced it — routing may have picked another provider. */
+type CachedResponse = NormalizedChatResponse & { servedBy?: RoutingCandidate };
+
+interface ResolvedAdapter {
+  credential: ProviderRuntimeConfig;
+  adapter: ProviderAdapter;
+}
+
+/** What one request.completed event reports. */
+interface Completion {
+  status: RequestStatus;
+  usage: TokenUsage;
+  cost: Cost;
+  latencyMs: number;
+  responseText?: string;
+  pricingUnknown?: boolean;
+}
+
 const isRetryable = (err: unknown): boolean =>
   err instanceof ProviderTimeoutError ||
   err instanceof ProviderUnavailableError ||
@@ -83,6 +112,10 @@ const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 export class ChatService {
   private readonly clock: Clock;
+  /** provider/model pairs already warned about missing pricing — warn once each, not per request. */
+  private readonly unpricedWarned = new Set<string>();
+  /** Per-request credential/adapter resolutions (see adapterFor); entries die with the request. */
+  private readonly resolvedAdapters = new WeakMap<RequestContext, Map<string, Promise<ResolvedAdapter>>>();
 
   constructor(private readonly deps: ChatServiceDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -99,6 +132,7 @@ export class ChatService {
   async handle(ctx: RequestContext): Promise<ChatResult> {
     const { cache, events, semantic } = this.deps;
     const req = ctx.request;
+    this.authorizeProviders(ctx);
     this.applyDefaults(req);
 
     // Phase 6: optional deterministic prompt optimization (before cache key + send).
@@ -119,8 +153,7 @@ export class ChatService {
 
     const cacheable = policy.cache.enabled && isCacheable(req);
     const key = cacheKey(policy.cache.scope, ctx.principal, req);
-    const semScope = `${policy.cache.scope}:${ctx.principal.organizationId}:${ctx.principal.projectId}`;
-    const promptText = req.messages.map((m) => `${m.role}:${m.content}`).join('\n');
+    const sem = cacheable && policy.cache.semantic ? semanticKey(policy.cache.scope, ctx.principal, req) : null;
 
     try {
       if (cacheable) {
@@ -129,58 +162,40 @@ export class ChatService {
         await events.publish(
           makeEvent('cache.miss', ctx.principal.organizationId, { keyHash: key }, this.now(), ctx.correlationId),
         );
-        if (policy.cache.semantic) {
-          const sem = await semantic.lookup(semScope, promptText, policy.cache.semanticThreshold);
-          if (sem) return await this.serveFromCache(ctx, key, sem, true);
+        if (sem) {
+          const hit = await semantic.lookup(sem.scope, sem.text, policy.cache.semanticThreshold);
+          if (hit) return await this.serveFromCache(ctx, key, hit, true);
         }
       }
 
       // ── Route → try candidates with retry + fallback ──
       const candidates = await this.deps.routing.candidates(req);
-      const firstCred = await this.deps.credentials.resolve(candidates[0]!.provider);
-      const firstAdapter = this.deps.registry.create(candidates[0]!.provider, firstCred);
-      const estimateMicros = this.estimateMicros(firstAdapter, {
-        ...req,
-        provider: candidates[0]!.provider,
-        model: candidates[0]!.model,
-      });
-      const decision = await this.deps.budget.reserve(ctx.principal, estimateMicros);
-      if (decision.blocked) {
-        throw new BudgetExceededError(
-          `${decision.budget?.window ?? ''} budget exceeded for this ${decision.budget?.projectId ? 'project' : 'organization'}`,
-        );
-      }
-
-      let settled = false;
+      const reservation = await this.reserveBudget(ctx, candidates);
       try {
         let response: NormalizedChatResponse | undefined;
-        let cost: Cost | undefined;
+        let served: ServedTarget | undefined;
         let lastErr: unknown;
-        for (let i = 0; i < candidates.length; i += 1) {
+        for (let i = 0; i < candidates.length && !served; i += 1) {
           const cand = candidates[i]!;
-          const reqC: NormalizedChatRequest = { ...req, provider: cand.provider, model: cand.model };
           try {
-            const cred = await this.deps.credentials.resolve(cand.provider);
-            const adapter = this.deps.registry.create(cand.provider, cred);
-            response = await this.callWithRetry(adapter, reqC, cred, ctx.correlationId);
-            cost = adapter.estimateCost(response.usage, cand.model);
+            const { credential, adapter } = await this.adapterFor(ctx, cand.provider);
+            const reqC: NormalizedChatRequest = { ...req, provider: cand.provider, model: cand.model };
+            response = await this.callWithRetry(adapter, reqC, credential, ctx.correlationId);
+            served = { adapter, ...cand };
             ctx.request.provider = cand.provider;
             ctx.request.model = cand.model;
             ctx.flags.degraded = i > 0;
-            break;
           } catch (err) {
             lastErr = err;
             this.deps.logger.warn({ err, provider: cand.provider }, 'candidate failed; trying fallback');
           }
         }
-
-        if (!response || !cost) {
-          // Throw here; the `catch` below refunds the reservation exactly once (settled is false).
+        if (!response || !served) {
           throw lastErr ?? new ProviderUnavailableError('all routing candidates failed');
         }
 
-        await this.deps.budget.settle(ctx.principal, estimateMicros, cost.amountMicros);
-        settled = true;
+        const cost = served.adapter.estimateCost(response.usage, served.model);
+        await this.deps.budget.settle(reservation, cost.amountMicros);
         ctx.usage = response.usage;
         ctx.cost = cost;
 
@@ -203,17 +218,27 @@ export class ChatService {
         const latencyMs = this.elapsed(ctx);
 
         if (cacheable) {
-          const serialized = JSON.stringify(response);
+          const cached: CachedResponse = {
+            ...response,
+            servedBy: { provider: served.provider, model: served.model },
+          };
+          const serialized = JSON.stringify(cached);
           await cache.set(key, serialized, policy.cache.ttlSeconds);
-          if (policy.cache.semantic) {
-            await semantic.store(semScope, promptText, serialized, policy.cache.ttlSeconds);
-          }
+          if (sem) await semantic.store(sem.scope, sem.text, serialized, policy.cache.ttlSeconds);
         }
 
-        await this.emitCompleted(ctx, response.usage, cost, false, latencyMs, response.message.content);
+        await this.emitCompleted(ctx, {
+          status: 'success',
+          usage: response.usage,
+          cost,
+          latencyMs,
+          responseText: response.message.content,
+          pricingUnknown: this.isUnpriced(served),
+        });
         return { response, cacheHit: false, usage: response.usage, cost, latencyMs };
       } catch (err) {
-        if (!settled) await this.deps.budget.release(ctx.principal, estimateMicros);
+        // Refund the reservation — a no-op if it was already settled (closing is idempotent).
+        await this.deps.budget.release(reservation);
         throw err;
       }
     } catch (err) {
@@ -222,48 +247,42 @@ export class ChatService {
     }
   }
 
+  /**
+   * Streaming variant. Everything that can fail before the first token (routing, budget, every
+   * candidate erroring) throws from the first `next()` and emits request.failed, like handle().
+   * Once a chunk has been yielded the stream is committed to that candidate. If the client goes
+   * away (`clientSignal` aborts, or the consumer stops iterating) the upstream call is cancelled
+   * and only what was actually generated is billed, recorded with status `cancelled`.
+   */
   async *handleStream(
     ctx: RequestContext,
-    externalSignal?: AbortSignal,
+    clientSignal?: AbortSignal,
   ): AsyncGenerator<NormalizedChunk> {
     const req = ctx.request;
+    this.authorizeProviders(ctx);
     this.applyDefaults(req);
 
-    // Same authoritative security scan as the non-streaming path (covers templates/workflows). A
-    // block throws before the try below, so it never emits request.failed (recorded as a security
-    // event instead), matching the non-streaming behavior.
+    // Same authoritative security scan as handle() (covers templates/workflows). A block throws
+    // before the try below, so it's recorded only as a security event, never as request.failed.
     const policy = ctx.policy ?? (await this.deps.policy.resolve(ctx.principal));
     await this.scanRequestMessages(ctx, policy);
 
-    const candidates = await this.deps.routing.candidates(req);
-
-    // Reserve budget once, from the top candidate's estimate (settled below with the actual cost).
-    const firstCred = await this.deps.credentials.resolve(candidates[0]!.provider);
-    const firstAdapter = this.deps.registry.create(candidates[0]!.provider, firstCred);
-    const estimateMicros = this.estimateMicros(firstAdapter, {
-      ...req,
-      provider: candidates[0]!.provider,
-      model: candidates[0]!.model,
-    });
-    const decision = await this.deps.budget.reserve(ctx.principal, estimateMicros);
-    if (decision.blocked) throw new BudgetExceededError(`${decision.budget?.window ?? ''} budget exceeded`);
-
-    let settled = false;
+    const cancelled = (): boolean => clientSignal?.aborted === true;
+    let reservation: BudgetReservation | undefined;
+    let served: ServedTarget | undefined; // set at the first chunk — no fallback after that
     let content = '';
     let usage: TokenUsage | undefined;
-    let chosen: { adapter: ProviderAdapter; model: string } | undefined;
-    let lastErr: unknown;
+    let recorded = false; // budget closed + request event emitted (exactly once)
     try {
-      // Try candidates in order. Fallback is only safe BEFORE the first token is yielded — once the
-      // client has received content, switching providers would duplicate it, so a mid-stream failure
-      // propagates. This gives real resilience for the common case (top provider down / cold start).
-      for (let i = 0; i < candidates.length; i += 1) {
+      const candidates = await this.deps.routing.candidates(req);
+      reservation = await this.reserveBudget(ctx, candidates);
+
+      let lastErr: unknown;
+      for (let i = 0; i < candidates.length && !served; i += 1) {
         const cand = candidates[i]!;
         const reqC: NormalizedChatRequest = { ...req, provider: cand.provider, model: cand.model };
-        let yieldedThisCandidate = false;
         try {
-          const cred = await this.deps.credentials.resolve(cand.provider);
-          const adapter = this.deps.registry.create(cand.provider, cred);
+          const { credential, adapter } = await this.adapterFor(ctx, cand.provider);
           if (!adapter.stream) {
             throw new ProviderError(`provider '${cand.provider}' does not support streaming`, cand.provider);
           }
@@ -273,43 +292,86 @@ export class ChatService {
           ctx.request.model = cand.model;
           ctx.flags.degraded = i > 0;
 
-          const timeoutSignal = AbortSignal.timeout(this.deps.timeoutMs);
-          const signal = externalSignal ? AbortSignal.any([externalSignal, timeoutSignal]) : timeoutSignal;
-          for await (const chunk of adapter.stream(reqC, { credential: cred, signal, correlationId: ctx.correlationId })) {
-            yieldedThisCandidate = true;
+          const timeout = AbortSignal.timeout(this.deps.timeoutMs);
+          const signal = clientSignal ? AbortSignal.any([clientSignal, timeout]) : timeout;
+          const target: ServedTarget = { adapter, ...cand };
+          for await (const chunk of adapter.stream(reqC, { credential, signal, correlationId: ctx.correlationId })) {
+            served = target;
             if (chunk.delta) content += chunk.delta;
             if (chunk.usage) usage = chunk.usage;
             yield chunk;
+            // Stop even when an adapter ignores the signal; leaving the loop cancels its body read.
+            if (cancelled()) throw clientSignal!.reason;
           }
-          chosen = { adapter, model: cand.model };
-          break; // streamed to completion
+          served = target; // a stream that ended without any chunk still completed
         } catch (err) {
+          // Once a chunk reached the client, switching providers would duplicate content; and a
+          // client abort must not start a fallback request nobody is waiting for.
+          if (served || cancelled()) throw err;
           lastErr = err;
-          if (yieldedThisCandidate) throw err; // already committed to the client — cannot fall back
           this.deps.logger.warn(
             { err, provider: cand.provider },
             'stream candidate failed before first token; trying fallback',
           );
         }
       }
+      if (!served) throw lastErr ?? new ProviderUnavailableError('all streaming candidates failed');
 
-      if (!chosen) throw lastErr ?? new ProviderUnavailableError('all streaming candidates failed');
-
-      const finalUsage = usage ?? this.reconstruct(chosen.adapter.countTokens(ctx.request).promptTokens, content);
+      const finalUsage = usage ?? this.reconstruct(served.adapter.countTokens(ctx.request).promptTokens, content);
+      const cost = served.adapter.estimateCost(finalUsage, served.model);
+      await this.deps.budget.settle(reservation, cost.amountMicros);
+      ctx.usage = finalUsage;
+      ctx.cost = cost;
+      await this.emitCompleted(ctx, {
+        status: 'success',
+        usage: finalUsage,
+        cost,
+        latencyMs: this.elapsed(ctx),
+        responseText: content,
+        pricingUnknown: this.isUnpriced(served),
+      });
+      recorded = true;
       // Emit a terminal usage chunk if the provider never sent one, so the client sees the same
       // token counts the gateway metered (otherwise the Playground shows 0/0/0 on stream).
       if (!usage) yield { delta: '', usage: finalUsage };
-      const cost = chosen.adapter.estimateCost(finalUsage, chosen.model);
-      await this.deps.budget.settle(ctx.principal, estimateMicros, cost.amountMicros);
-      settled = true;
-      ctx.usage = finalUsage;
-      ctx.cost = cost;
-      await this.emitCompleted(ctx, finalUsage, cost, false, this.elapsed(ctx), content);
     } catch (err) {
-      if (!settled) await this.deps.budget.release(ctx.principal, estimateMicros);
+      if (recorded) throw err;
+      recorded = true;
+      if (cancelled()) {
+        await this.recordCancelled(ctx, reservation, served, content, usage);
+        return; // the client is gone — there's no one to report the error to
+      }
+      // Tokens already streamed were generated (and billed) upstream, so they count; else refund.
+      await this.closeReservation(reservation, this.streamedSoFar(ctx, served, content, usage));
       await this.emitFailed(ctx, err);
       throw err;
+    } finally {
+      // The consumer stopped pulling (generator.return() — e.g. the HTTP client went away).
+      if (!recorded) await this.recordCancelled(ctx, reservation, served, content, usage);
     }
+  }
+
+  /**
+   * Enforce the key's provider allowlist on EVERY routing candidate. This is the single choke point
+   * for /v1/chat, the OpenAI/Anthropic surfaces, templates and workflow steps. Disallowed candidates
+   * are dropped (narrowing the routing spec, so the cache key reflects it); none left ⇒ 403.
+   */
+  private authorizeProviders(ctx: RequestContext): void {
+    const allowed = ctx.principal.allowedProviders;
+    if (!allowed) return;
+    const req = ctx.request;
+    const routed = req.routing?.candidates ?? [];
+    const requested = routed.length > 0 ? routed : [{ provider: req.provider, model: req.model }];
+    const permitted = requested.filter((c) => allowed.includes(c.provider));
+    if (permitted.length === 0) {
+      const names = [...new Set(requested.map((c) => c.provider))];
+      throw new ForbiddenError(
+        names.length === 1
+          ? `api key is not allowed to use provider '${names[0]}'`
+          : `api key is not allowed to use any of the requested providers (${names.join(', ')})`,
+      );
+    }
+    if (routed.length > 0) req.routing = { ...req.routing, candidates: permitted };
   }
 
   /**
@@ -326,7 +388,12 @@ export class ChatService {
     const texts = messages.map((m) => (typeof m.content === 'string' ? m.content : ''));
     if (!texts.some((t) => t)) return;
 
-    const result = await this.deps.security.scan(texts, policy.security, ctx.principal.organizationId);
+    const result = await this.deps.security.scan(
+      texts,
+      policy.security,
+      ctx.principal.organizationId,
+      messages.map((m) => m.role),
+    );
     if (result.clean) return;
 
     const payload: SecurityViolationPayload = {
@@ -362,10 +429,107 @@ export class ChatService {
     }
   }
 
+  /**
+   * Reserve budget once for the whole attempt, from the top candidate's estimate. Any candidate may
+   * end up serving, so if one is unpriced (its spend would read $0) a blocking budget fails closed.
+   */
+  private async reserveBudget(ctx: RequestContext, candidates: RoutingCandidate[]): Promise<BudgetReservation> {
+    const top = candidates[0]!;
+    const { adapter } = await this.adapterFor(ctx, top.provider);
+    const estimateMicros = this.estimateMicros(adapter, { ...ctx.request, provider: top.provider, model: top.model });
+
+    let unpriced: RoutingCandidate | undefined;
+    for (const c of candidates) {
+      if (!this.deps.registry.has(c.provider)) continue; // fails (and falls back) in the call loop
+      if ((await this.adapterFor(ctx, c.provider)).adapter.hasPricing?.(c.model) === false) {
+        unpriced = c;
+        break;
+      }
+    }
+    return this.deps.budget.reserve(ctx.principal, estimateMicros, unpriced);
+  }
+
+  /** Close a reservation at what was actually spent: settle a partial result, refund otherwise. */
+  private async closeReservation(reservation: BudgetReservation | undefined, spent?: { cost: Cost }): Promise<void> {
+    if (!reservation) return;
+    if (spent) await this.deps.budget.settle(reservation, spent.cost.amountMicros);
+    else await this.deps.budget.release(reservation);
+  }
+
+  /** Usage + cost of what a stream actually delivered (prompt + streamed text), if anything was. */
+  private streamedSoFar(
+    ctx: RequestContext,
+    served: ServedTarget | undefined,
+    content: string,
+    reported: TokenUsage | undefined,
+  ): { usage: TokenUsage; cost: Cost } | undefined {
+    if (!served || (!content && !reported)) return undefined;
+    const usage = reported ?? this.reconstruct(served.adapter.countTokens(ctx.request).promptTokens, content);
+    return { usage, cost: served.adapter.estimateCost(usage, served.model) };
+  }
+
+  /** The client went away mid-request: bill only what was generated, and log it as `cancelled`. */
+  private async recordCancelled(
+    ctx: RequestContext,
+    reservation: BudgetReservation | undefined,
+    served: ServedTarget | undefined,
+    content: string,
+    reported: TokenUsage | undefined,
+  ): Promise<void> {
+    const spent = this.streamedSoFar(ctx, served, content, reported);
+    await this.closeReservation(reservation, spent);
+    ctx.usage = spent?.usage;
+    ctx.cost = spent?.cost;
+    await this.emitCompleted(ctx, {
+      status: 'cancelled',
+      usage: spent?.usage ?? emptyUsage(),
+      cost: spent?.cost ?? zeroCost(),
+      latencyMs: this.elapsed(ctx),
+      responseText: content,
+      pricingUnknown: spent && served ? this.isUnpriced(served) : undefined,
+    });
+  }
+
+  /** True when the model has no known price (its cost reads $0). Warns once per provider/model. */
+  private isUnpriced(target: ServedTarget): boolean {
+    if (target.adapter.hasPricing?.(target.model) !== false) return false;
+    const id = `${target.provider}/${target.model}`;
+    if (!this.unpricedWarned.has(id)) {
+      this.unpricedWarned.add(id);
+      this.deps.logger.warn(
+        { provider: target.provider, model: target.model },
+        'model has no known pricing: its cost is recorded as $0 (flagged pricingUnknown) and blocking budgets fail closed',
+      );
+    }
+    return true;
+  }
+
+  /**
+   * Resolve a provider's credential + adapter once per request and reuse it for every lookup in that
+   * request (budget estimate, pricing check, the call itself). Resolving is not free of side effects:
+   * multi-key rotation (`<PROVIDER>_API_KEYS`) advances on every resolve, so repeated lookups would
+   * pin traffic to one key.
+   */
+  private adapterFor(ctx: RequestContext, provider: string): Promise<ResolvedAdapter> {
+    let perRequest = this.resolvedAdapters.get(ctx);
+    if (!perRequest) {
+      perRequest = new Map();
+      this.resolvedAdapters.set(ctx, perRequest);
+    }
+    let resolved = perRequest.get(provider);
+    if (!resolved) {
+      resolved = this.deps.credentials
+        .resolve(provider)
+        .then((credential) => ({ credential, adapter: this.deps.registry.create(provider, credential) }));
+      perRequest.set(provider, resolved);
+    }
+    return resolved;
+  }
+
   private async callWithRetry(
     adapter: ProviderAdapter,
     req: NormalizedChatRequest,
-    credential: { apiKey?: string; baseUrl?: string },
+    credential: ProviderRuntimeConfig,
     correlationId: string,
   ): Promise<NormalizedChatResponse> {
     let attempt = 0;
@@ -390,9 +554,14 @@ export class ChatService {
     cached: string,
     semantic: boolean,
   ): Promise<ChatResult> {
-    const req = ctx.request;
-    const response = JSON.parse(cached) as NormalizedChatResponse;
+    const { servedBy, ...response } = JSON.parse(cached) as CachedResponse;
     ctx.flags.cacheHit = true;
+    // Attribute the hit to the candidate that actually produced the answer.
+    if (servedBy) {
+      ctx.request.provider = servedBy.provider;
+      ctx.request.model = servedBy.model;
+    }
+    const req = ctx.request;
 
     const adapter = this.deps.registry.create(req.provider, {});
     const savedCost = adapter.estimateCost(response.usage, req.model);
@@ -418,7 +587,13 @@ export class ChatService {
 
     const latencyMs = this.elapsed(ctx);
     const cost = zeroCost(savedCost.currency);
-    await this.emitCompleted(ctx, response.usage, cost, true, latencyMs, response.message.content);
+    await this.emitCompleted(ctx, {
+      status: 'cached',
+      usage: response.usage,
+      cost,
+      latencyMs,
+      responseText: response.message.content,
+    });
     return { response, cacheHit: true, usage: response.usage, cost, latencyMs };
   }
 
@@ -443,14 +618,7 @@ export class ChatService {
     return Math.max(0, this.now() - ctx.receivedAt);
   }
 
-  private async emitCompleted(
-    ctx: RequestContext,
-    usage: TokenUsage,
-    cost: Cost,
-    cacheHit: boolean,
-    latencyMs: number,
-    responseText?: string,
-  ): Promise<void> {
+  private async emitCompleted(ctx: RequestContext, c: Completion): Promise<void> {
     const payload: RequestCompletedPayload = {
       correlationId: ctx.correlationId,
       organizationId: ctx.principal.organizationId,
@@ -459,14 +627,15 @@ export class ChatService {
       userId: ctx.principal.userId,
       provider: ctx.request.provider,
       model: ctx.request.model,
-      status: cacheHit ? 'cached' : 'success',
-      cacheHit,
-      latencyMs,
-      usage,
-      cost,
+      status: c.status,
+      cacheHit: c.status === 'cached',
+      latencyMs: c.latencyMs,
+      usage: c.usage,
+      cost: c.cost,
+      ...(c.pricingUnknown ? { pricingUnknown: true } : {}),
       metadata: ctx.request.metadata,
       ...(this.deps.logPrompts
-        ? { prompt: this.capturedPrompt(ctx), response: this.truncate(responseText) }
+        ? { prompt: this.capturedPrompt(ctx), response: this.truncate(c.responseText) }
         : {}),
     };
     await this.deps.events.publish(

@@ -3,21 +3,24 @@ import {
   type AuthPrincipal,
   type CredentialResolver,
   type EventBus,
+  type ProviderRegistry,
   type RequestCompletedPayload,
   emptyUsage,
   ForbiddenError,
+  InvalidRequestError,
   makeEvent,
   ProviderError,
   zeroCost,
 } from '@promptshield/core';
 
 /** Base URLs for providers that serve OpenAI-compatible /audio/transcriptions (Whisper). */
-const AUDIO_BASE: Record<string, string> = {
-  openai: 'https://api.openai.com/v1',
-  groq: 'https://api.groq.com/openai/v1',
-};
+const AUDIO_BASE: ReadonlyMap<string, string> = new Map([
+  ['openai', 'https://api.openai.com/v1'],
+  ['groq', 'https://api.groq.com/openai/v1'],
+]);
 
 export interface AudioDeps {
+  registry: ProviderRegistry;
   credentials: CredentialResolver;
   events: EventBus;
   defaultProvider: string;
@@ -33,13 +36,23 @@ export function audioTranscriptionController(deps: AudioDeps) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const receivedAt = (res.locals.receivedAt as number) ?? Date.now();
     const principal = res.locals.principal as AuthPrincipal;
-    const provider = (req.query.provider as string) || 'openai';
+    const provider = typeof req.query.provider === 'string' && req.query.provider ? req.query.provider : 'openai';
     try {
       if (!principal.scopes.includes('chat')) throw new ForbiddenError("api key lacks 'chat' scope");
 
+      // Validate before resolving credentials: the name selects which `<NAME>_API_KEY` is read and
+      // sent upstream, so an unchecked value could ship any env secret to a provider.
+      const defaultBaseUrl = AUDIO_BASE.get(provider);
+      if (!defaultBaseUrl || !deps.registry.has(provider)) {
+        throw new InvalidRequestError(`provider must be one of: ${[...AUDIO_BASE.keys()].join(', ')}`);
+      }
+      if (principal.allowedProviders && !principal.allowedProviders.includes(provider)) {
+        throw new ForbiddenError(`this API key is not allowed to use provider '${provider}'`);
+      }
+
       const credential = await deps.credentials.resolve(provider);
       if (!credential.apiKey) throw new ProviderError(`missing ${provider} API key`, provider);
-      const baseUrl = credential.baseUrl ?? AUDIO_BASE[provider] ?? AUDIO_BASE.openai;
+      const baseUrl = credential.baseUrl ?? defaultBaseUrl;
 
       // `duplex: 'half'` + a Node Readable body streams the multipart upload without buffering.
       const init = {

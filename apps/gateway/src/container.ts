@@ -2,7 +2,7 @@
  * Composition root — wires ports to concrete adapters based on config. This is the ONE
  * place that knows which backend is in use; everything else depends on ports.
  * Also starts role-appropriate background work (event consumers + monitor).
- * See docs/11-design-patterns.md#dependency-injection and docs/17-production-readiness.md#deploy.
+ * See docs/11-design-patterns.md §11.3 and docs/17-production-readiness.md §deploy.
  */
 import { randomBytes } from 'node:crypto';
 import {
@@ -440,7 +440,13 @@ export async function buildContainer(config: Config): Promise<Container> {
   // ── Phase 6 (AI-native) services ────────────────────────────────────────
   const promptOptimizer = new PromptOptimizer();
   const templateService = new TemplateService(repos.promptTemplates);
-  const evalService = new EvalService(registry, credentials, repos.scorecards, config.PROVIDER_TIMEOUT_MS);
+  const evalService = new EvalService(
+    registry,
+    credentials,
+    repos.scorecards,
+    repos.providerHealth,
+    config.PROVIDER_TIMEOUT_MS,
+  );
   const promptAnalyzer = new PromptAnalyzer(detectors);
   const errorExplainer = new ErrorExplainerService(
     registry,
@@ -473,7 +479,7 @@ export async function buildContainer(config: Config): Promise<Container> {
     );
   }
   const apiKeyStrategy = new ApiKeyAuthStrategy(repos.apiKeys, cache);
-  const jwtStrategy = new JwtAuthStrategy(jwtSecret);
+  const jwtStrategy = new JwtAuthStrategy(jwtSecret, repos.users);
   const authStrategy: import('@promptshield/core').AuthStrategy =
     config.AUTH_STRATEGY === 'jwt'
       ? jwtStrategy
@@ -508,6 +514,8 @@ export async function buildContainer(config: Config): Promise<Container> {
     registry,
     credentials,
     events,
+    budget: budgetService,
+    logger,
     timeoutMs: config.PROVIDER_TIMEOUT_MS,
   });
 
