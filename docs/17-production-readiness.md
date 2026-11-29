@@ -1,13 +1,16 @@
 # 17. Production Readiness
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 The non-functional side of "production-grade": how PromptShield stays fast, observable,
 resilient, secure, and operable at scale. The [development plan](15-development-plan.md)
-references these as `[PR-§...]`; anchors below match. Pairs with the
+references these as `[PR-§...]`, matching the `§` tags in the headings below. Pairs with the
 [edge-case catalog](16-edge-cases.md).
 
 ---
 
-## §slo — SLOs / SLIs & performance {#slo}
+## §slo — SLOs / SLIs & performance
 
 PromptShield sits on the critical path of every AI call, so its **added** latency and
 availability are the product.
@@ -26,33 +29,35 @@ availability are the product.
 - **Load testing** before each release: sustained + spike; verify the added-latency budget
   holds at target RPS; test with streaming + cache-miss (worst case).
 - **Performance guards:** every hot-path stage has a latency metric; a regression that
-  breaches the budget fails the release gate ([§checklist](#checklist)).
+  breaches the budget fails the release gate ([§checklist](#checklist--go-live-readiness-checklist)).
 
-## §obs — Observability {#obs}
+## §obs — Observability
 
 Three pillars, correlation-id first.
 
-**Logging** — structured JSON; every line carries `correlationId`, `organizationId`,
-`projectId`, `provider`, `model`. **Redaction** of secrets/PII by a log middleware
-(deny-list of sensitive fields + secret-shape patterns). Levels by env; sampling for
+**Logging** — *shipped:* structured JSON (pino); request-scoped log lines carry the
+`correlationId`, and credential/authorization fields are redacted by the logger. Levels via
+`LOG_LEVEL`. *Planned:* richer per-line context (org, project, provider, model) and sampling for
 high-volume debug.
 
-**Metrics** — RED (Rate, Errors, Duration) per route + USE for infra, plus domain metrics:
+**Metrics** — *planned, not shipped.* Target: RED (Rate, Errors, Duration) per route + USE for
+infra, plus domain metrics:
 - per provider/model: request count, latency histogram, error rate, tokens, cost;
 - cache hit ratio, tokens/cost saved;
 - rate-limit rejections, budget thresholds/exceeds, security violations;
 - event-bus lag, DLQ depth, worker throughput;
 - circuit-breaker state per provider.
-Exposed for Prometheus; pre-built Grafana dashboards shipped in `deploy/`.
+The plan is a Prometheus endpoint with Grafana dashboards; neither exists yet. Today the analytics
+API (`/api/analytics/*`), the request log, and provider-health snapshots cover the domain signals.
 
-**Tracing** — OpenTelemetry spans across the pipeline (auth→…→provider) and the async
-consumers, linked by `correlationId`. A slow request is traceable stage-by-stage and into the
-provider call.
+**Tracing** — *planned, not shipped.* OpenTelemetry spans across the pipeline
+(auth→…→provider) and the async consumers, linked by `correlationId`, so a slow request is
+traceable stage-by-stage and into the provider call.
 
-**Correlation** — the id returned to the client (`X-PromptShield-Correlation-Id`) ties the
-HTTP response → `RequestRecord` → logs → traces → events → audit. One id, whole story.
+**Correlation** — *shipped:* the id returned to the client (`X-PromptShield-Correlation-Id`)
+ties the HTTP response → `RequestRecord` → logs → events → audit. One id, whole story.
 
-## §scaling — Scalability {#scaling}
+## §scaling — Scalability
 
 | Layer | Strategy |
 |-------|----------|
@@ -68,7 +73,7 @@ HTTP response → `RequestRecord` → logs → traces → events → audit. One 
 Data-plane and control-plane split at Phase 5 lets inference traffic and dashboard traffic
 scale on independent curves.
 
-## §resilience — Resilience & failure modes {#resilience}
+## §resilience — Resilience & failure modes
 
 **Patterns:** circuit breaker per provider+model, retries with exponential backoff + jitter
 (idempotent calls only), per-call timeouts (connect vs read), bulkheads (provider pools
@@ -91,7 +96,7 @@ isolated), graceful degradation, provider fallback (Phase 5), idempotency keys.
 **Principle:** the data plane degrades but keeps serving inference; observation/governance may
 lag but never loses durable data.
 
-## §security — Security hardening {#security}
+## §security — Security hardening
 
 | Area | Controls |
 |------|----------|
@@ -108,21 +113,22 @@ lag but never loses durable data.
 
 Threat-model each phase; the security pipeline itself is treated as sensitive code.
 
-## §data — Data management, backup, retention {#data}
+## §data — Data management, backup, retention
 
 - **Backups:** MongoDB scheduled snapshots + PITR (oplog); Redis is reconstructable (cache
   expendable, counters reconciled from Mongo) but snapshot streams/counters where cheap.
 - **Retention:** per data class — raw `requests` TTL (default 90d, configurable), rollups
   permanent, audit long-lived (compliance), cache short TTL, security raw-prompt store
   minimal/opt-in.
-- **Reconciliation:** periodic job compares Redis counters ↔ Mongo truth and rollup sums ↔
-  raw sums; alert on divergence.
+- **Reconciliation** *(planned, not shipped)*: a periodic job comparing Redis counters ↔ Mongo
+  truth and rollup sums ↔ raw sums, alerting on divergence. Until then, re-seed spend counters by
+  hand after a Redis loss (see the [DR runbook](guides/runbooks/dr.md)).
 - **Migrations:** expand→migrate→contract, online + batched, backward-compatible, forward+
   rollback tested in CI; never a blocking lock on a large collection.
 - **Right-to-erasure:** documented purge across raw/cache/vectors + rollup re-derivation
-  ([EC-§compliance](16-edge-cases.md#compliance)).
+  ([EC-§compliance](16-edge-cases.md#compliance--compliance--data-lifecycle-phase-5)).
 
-## §dr — Disaster recovery {#dr}
+## §dr — Disaster recovery
 
 | Target | Value (default; tighten for enterprise) |
 |--------|------------------------------------------|
@@ -135,7 +141,7 @@ Threat-model each phase; the security pipeline itself is treated as sensitive co
   Mongo replication; documented failover procedure.
 - Infra as code (Helm/Terraform) so an environment is reproducible from source.
 
-## §deploy — Deployment & release {#deploy}
+## §deploy — Deployment & release
 
 - **Environments:** dev (compose) → staging → prod. Config layered per env, secrets injected.
 - **Zero-downtime:** rolling / blue-green; **canary** with automated rollback on SLO breach.
@@ -147,14 +153,14 @@ Threat-model each phase; the security pipeline itself is treated as sensitive co
 - **Artifacts:** signed container images, SBOM, pinned versions; Helm chart in `deploy/`.
 - **Rollback:** every release rollback-tested; DB changes reversible or expand-only.
 
-## §config — Configuration management {#config}
+## §config — Configuration management
 
 - Single typed, **schema-validated** config; **fail-fast at boot** on invalid/missing.
 - Layered: defaults ← env ← secret manager; one resolved snapshot logged (redacted) at start.
 - Provider configs validated for completeness on enable; incomplete → unhealthy with reason.
 - No hot-path DB reads for config: effective policy resolved + cached with invalidation.
 
-## §compliance — Compliance & governance {#compliance}
+## §compliance — Compliance & governance
 
 - **SOC2-oriented:** immutable audit, access controls, change management (ADRs + reviews),
   encryption, backups, monitoring — evidence exportable.
@@ -163,9 +169,11 @@ Threat-model each phase; the security pipeline itself is treated as sensitive co
 - **Access:** RBAC + SSO/SCIM; least privilege; audited admin actions.
 - **Exports:** signed, dated chargeback/audit exports from rollups + audit logs.
 
-## §runbooks — Operational runbooks {#runbooks}
+## §runbooks — Operational runbooks
 
-Shipped in `docs/guides/runbooks/`. Each: symptom → diagnosis → action → verification.
+Each runbook: symptom → diagnosis → action → verification. Only
+[disaster recovery](guides/runbooks/dr.md) is written up in `docs/guides/runbooks/` so far; the
+rest are summarized here.
 
 | Runbook | Trigger | Key actions |
 |---------|---------|-------------|
@@ -178,7 +186,7 @@ Shipped in `docs/guides/runbooks/`. Each: symptom → diagnosis → action → v
 | Migration failure | deploy gate | halt rollout; roll back code (expand-only ⇒ safe); fix; re-run |
 | Cost/usage divergence | reconciliation alert | compare rollups vs raw; rebuild rollups via replay; find double-count/idempotency gap |
 
-## §checklist — Go-live readiness checklist {#checklist}
+## §checklist — Go-live readiness checklist
 
 A version ships only when all are true:
 

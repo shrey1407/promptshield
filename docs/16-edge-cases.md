@@ -1,16 +1,19 @@
 # 16. Edge Cases & Hardening Catalog
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 The failure and corner cases PromptShield must handle to be production-grade, grouped by
 subsystem. Each is an entry: **case → risk → handling (the required behavior + how it's
 built/tested)**. The [development plan](15-development-plan.md) closes these per phase via the
-`[EC-§...]` references; anchors below match those references.
+`[EC-§...]` references, matching the `§` tags in the headings below.
 
 > Rule: a feature is not "done" until its edge cases here have a defined behavior **and** a
 > test. "We'll handle it later" is only acceptable if the default behavior is safe and logged.
 
 ---
 
-## §auth — Authentication & tenancy {#auth}
+## §auth — Authentication & tenancy
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -24,7 +27,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Very high-rate key lookups | Mongo hot read | Redis cache in front; negative-cache unknown keys briefly to blunt brute force |
 | Concurrent use of one key from many apps | limits ambiguous | limits scoped to key/user/project/org independently; concurrency handled by atomic counters (§ratelimit) |
 
-## §ratelimit — Rate limiting {#ratelimit}
+## §ratelimit — Rate limiting
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -37,7 +40,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Counter key never expires | memory leak | every counter has `EXPIRE` = window; keys namespaced by period |
 | Clock drift shifts windows | uneven windows | derive window from Redis server time, not app nodes |
 
-## §budget — Budgets & spend caps {#budget}
+## §budget — Budgets & spend caps
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -51,7 +54,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Soft vs hard cap semantics | surprise blocking | `onExceed: warn|block` explicit in policy; `warn` emits `budget.threshold` and continues; `block` returns `402` |
 | Refund/credit adjustments | negative balances | adjustments are audited ledger entries, never in-place edits |
 
-## §security — Security scanning & prompt injection {#security}
+## §security — Security scanning & prompt injection
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -66,7 +69,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Policy says `block` but request already partially streamed | leak on response scan | response scanning buffers/chunks with a decision point before forwarding chunks that match; or block at first violation and truncate |
 | Logging suspicious prompts stores the sensitive content itself | secondary leak | store **redacted** prompt + categories + hash; raw only in a restricted, short-retention store if enabled |
 
-## §cache — Prompt caching {#cache}
+## §cache — Prompt caching
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -81,7 +84,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Semantic cache false hit (similar ≠ same) | wrong answer served | conservative similarity threshold; opt-in per policy; optional "verify" mode; never default-on for high-stakes projects |
 | Cache write failure | request should still succeed | cache store is best-effort; failures logged, never fail the response |
 
-## §adapters — Provider adapters {#adapters}
+## §adapters — Provider adapters
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -98,7 +101,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Local provider (Ollama/vLLM) down | hang | health-gated; fast-fail with `provider_unavailable` |
 | Tool/function-calling schema differences | broken tool use | normalize tool schema in/out per adapter; conformance covers tool round-trip |
 
-## §streaming — SSE streaming {#streaming}
+## §streaming — SSE streaming
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -109,7 +112,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Backpressure (slow client) | memory growth | respect writable backpressure; drop/abort if buffer exceeds cap |
 | Duplicate `[DONE]` / provider quirks | malformed stream | normalize terminator; idempotent close |
 
-## §events — Event bus & workers {#events}
+## §events — Event bus & workers
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -122,7 +125,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | In-memory bus (MVP) loses events on crash | lost usage | acceptable only in MVP; document; Phase 4 moves to durable Redis Streams before scale |
 | Event schema evolves | consumer breaks | versioned event payloads; consumers tolerate unknown fields (forward-compatible) |
 
-## §accounting — Usage & cost accuracy {#accounting}
+## §accounting — Usage & cost accuracy
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -133,7 +136,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Rollup vs raw mismatch | dashboard disagrees with logs | rollups derived only from events; reconciliation job compares sums; alert on divergence |
 | Floating-point money errors | cents drift | integer micro-units end to end (§money) |
 
-## §money — Money & currency {#money}
+## §money — Money & currency
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -142,7 +145,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Pricing table out of date | wrong cost | pricing versioned per adapter with `effectiveDate`; cost stamped with pricing version used |
 | Sub-cent per-token prices | precision loss | micro-units give 6 decimals; compute in integers |
 
-## §storage — Data & storage {#storage}
+## §storage — Data & storage
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -154,7 +157,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Migration on large collections | downtime/locks | online migrations, batched, backward-compatible; expand-migrate-contract pattern |
 | Multi-region data | consistency | Mongo global cluster or per-region with async replication; cache is region-local |
 
-## §time — Time, timezones, scheduling {#time}
+## §time — Time, timezones, scheduling
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -164,7 +167,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Clock skew across nodes | inconsistent ordering | rely on Redis/Mongo server time for counters and event timestamps, not app nodes |
 | Backfill / late events | wrong-day attribution | attribute by event `occurredAt`, not processing time |
 
-## §secrets — Secrets & credentials {#secrets}
+## §secrets — Secrets & credentials
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -174,7 +177,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Key rotation | downtime or stale creds | support multiple active provider keys; rotate without restart; invalidate caches on change |
 | `.env` committed | leak | `.env` gitignored; `.env.example` only; secret scanning in CI |
 
-## §config — Configuration {#config}
+## §config — Configuration
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -183,7 +186,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Feature flag mid-rollout | inconsistent behavior | flags are typed config; default safe (off); documented |
 | Env-specific overrides drift | prod surprises | layered config (defaults ← env ← secrets) with a single resolved, logged (redacted) snapshot |
 
-## §billing — Provider billing integration {#billing}
+## §billing — Provider billing integration
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -192,7 +195,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Balance currency differs | wrong display | normalize via FX (§money); show original + normalized |
 | Low-credit threshold noisy | alert spam | throttle + only on downward crossing |
 
-## §routing — Provider routing (Phase 5) {#routing}
+## §routing — Provider routing (Phase 5)
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -203,7 +206,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Fallback to a provider without the requested model | wrong output | fallback candidates validated to support the model + capabilities |
 | Routing hides cost surprises | budget shock | routing decisions logged on `RequestRecord`; cost attributed to actual provider used |
 
-## §tenancy — Multi-tenant isolation {#tenancy}
+## §tenancy — Multi-tenant isolation
 
 | Case | Risk | Handling |
 |------|------|----------|
@@ -212,7 +215,7 @@ built/tested)**. The [development plan](15-development-plan.md) closes these per
 | Data leak across tenants in queries | compliance breach | repository layer **enforces** `organizationId` filter; tests assert no query without tenant scope |
 | Per-tenant pipeline differences | complexity/bugs | pipeline assembled from effective policy; covered by per-tenant integration tests |
 
-## §compliance — Compliance & data lifecycle (Phase 5) {#compliance}
+## §compliance — Compliance & data lifecycle (Phase 5)
 
 | Case | Risk | Handling |
 |------|------|----------|

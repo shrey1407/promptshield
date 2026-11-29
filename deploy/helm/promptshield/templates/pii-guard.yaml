@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: pii-guard
-          image: "{{ .Values.piiGuard.image.repository }}:{{ .Values.piiGuard.image.tag }}"
+          image: "{{ required "piiGuard.image.repository is required when piiGuard.enabled — build and push docker/pii-guard" .Values.piiGuard.image.repository }}:{{ .Values.piiGuard.image.tag }}"
           ports: [{ containerPort: 8092 }]
           {{- with .Values.piiGuard.model }}
           env:

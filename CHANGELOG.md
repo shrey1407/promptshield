@@ -20,10 +20,42 @@ All notable changes to PromptShield are documented here. The format is based on
   [Comparison](docs/COMPARISON.md).
 - Repository: `LICENSE` (Apache-2.0), CI (GitHub Actions), `SECURITY.md`, `CODE_OF_CONDUCT.md`,
   issue/PR templates, this changelog.
+- `x-api-key` accepted as an alternative to `Authorization: Bearer` (the header Anthropic SDKs send).
+- Provider health status `unconfigured` for providers with no credential (no alert); global
+  provider-health and low-credit alerts now appear on the Alerts page.
+- The dashboard image is published to GHCR alongside the gateway (`docker-publish.yml`).
 
 ### Changed
 - Request security scanning moved into the `ChatService` choke point, so template-rendered and
   workflow prompts are scanned (closed a bypass).
+- Streaming: a client disconnect cancels the upstream call and meters the partial usage; errors before
+  the first token return a normal HTTP status; the provider's real finish reason (e.g. `length`) is
+  passed through.
+- Models without catalog pricing are flagged `pricingUnknown` and fail closed under a blocking budget;
+  embeddings are budget-metered.
+- A provider's circuit breaker counts only server-side failures (5xx, timeouts, network), never 4xx.
+- The dashboard's nginx upstream is configurable (`GATEWAY_UPSTREAM`); the Helm chart sets it to
+  `<release>-gateway`, fixing a dashboard crash-loop. Helm images point at GHCR, the security sidecars
+  are opt-in, and MongoDB/Redis are documented as bring-your-own.
+- The dev compose file starts only MongoDB + Redis by default; the security sidecars are behind the
+  `sidecars` profile.
+
+### Security
+- `NODE_ENV=production` (the Docker image default) refuses a default/weak admin password and doesn't
+  seed the public `psk_dev_local` key. An unset `JWT_SECRET` means an ephemeral random secret; weak or
+  placeholder values are rejected at boot.
+- `POST /api/auth/login` is throttled per IP and per account (`429` + `Retry-After`).
+- Provider allowlists apply to every routing candidate and workflow step, not just the primary
+  provider.
+- Email and JWT detectors rewritten to run in linear time (a long crafted prompt could block the
+  event loop).
+
+### Fixed
+- Production compose: the gateway no longer declares two replicas on one host port, and the worker
+  no longer inherits the HTTP healthcheck (it serves no HTTP).
+- `pii-guard` extracts `person` entities by default.
+- Docs: prompt injection is blocked under `redact` and `block` but only recorded under `log`; the
+  Integration Manual now has a full endpoint reference with roles and status codes.
 
 ### Notes
 - The `@promptshield/sdk` package is now publishable (`publishConfig.access: public`). A compiled

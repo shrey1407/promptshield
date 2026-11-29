@@ -7,8 +7,9 @@ regex/checksum detectors already cover structured IDs + secrets (Aadhaar, PAN, S
 
 - **Model**: GLiNER `urchade/gliner_multi_pii-v1` (multilingual, zero-shot entity types). Open, no
   API key. Prompts stay on your infra.
-- **Output**: character spans → the gateway maps them to categories (`person`, `location`,
-  `organization`) and redacts them in the existing pipeline.
+- **Default labels**: `person`, `full address`, `location`, `organization` (override with `LABELS`).
+- **Output**: character spans + the matched text; the gateway maps labels to security categories
+  and redacts them in the existing pipeline.
 
 ## Run it
 
@@ -43,12 +44,25 @@ SECURITY_PII_NER=true                 # default for the runtime toggle
 curl -s localhost:8092/health
 curl -s -X POST localhost:8092/detect -H 'content-type: application/json' \
   -d '{"text":"客户张伟住在北京市朝阳区。Contact María García at Calle Mayor 12, Madrid."}'
-# -> {"entities":[{"label":"person","start":..,"end":..,"score":..}, ...]}
+# -> {"entities":[{"label":"person","start":..,"end":..,"score":..,"text":"张伟"}, ...]}
 ```
+
+## Label → category mapping
+
+The gateway's `HttpPiiNerDetector` (`apps/gateway/src/services/pii-ner-detector.ts`) maps sidecar
+labels to categories and drops any label it doesn't know:
+
+| Sidecar label | Gateway category |
+|---|---|
+| `full address`, `address`, `location`, `gpe` | `location` |
+| `organization`, `org`, `company` | `organization` |
+| `person`, `name` | `person` |
+
+Names are high-variance, so if they over-trigger for your traffic, raise `SECURITY_PII_NER_THRESHOLD`
+or let the adaptive per-category thresholds (`SECURITY_FUSION_ADAPTIVE`) learn from feedback.
 
 ## Tune
 
-`LABELS` (comma-separated) sets what entity types to extract, e.g.
-`LABELS="person,full address,organization,date of birth,medical condition"`. `MODEL` swaps the
-GLiNER checkpoint. No gateway change needed — it maps person/name→`person`,
-address/location→`location`, organization→`organization`.
+`LABELS` (comma-separated) sets which entity types to extract, e.g.
+`LABELS="person,full address,organization,date of birth,medical condition"`. `MODEL` swaps the GLiNER
+checkpoint. New labels need a matching entry in the gateway map above to be redacted.

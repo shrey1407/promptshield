@@ -10,6 +10,11 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @promptshield/dashboard build
 
 FROM nginx:1.27-alpine
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# The nginx entrypoint renders /etc/nginx/templates/*.template into /etc/nginx/conf.d at start-up,
+# substituting only variables matched by NGINX_ENVSUBST_FILTER (nginx's own $host etc. are left alone).
+# Override GATEWAY_UPSTREAM to point the proxy at your gateway service.
+ENV GATEWAY_UPSTREAM=http://gateway:8080 \
+    NGINX_ENVSUBST_FILTER=^GATEWAY_
+COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/apps/dashboard/dist /usr/share/nginx/html
 EXPOSE 80

@@ -17,6 +17,7 @@
 - [ ] `pnpm typecheck` passes
 - [ ] `pnpm test` passes (added/updated tests for the change)
 - [ ] Docs updated if behavior or env vars changed (`docs/ENVIRONMENT.md`, `docs/INTEGRATION.md`, `docs/ARCHITECTURE.md`)
+- [ ] `CHANGELOG.md` updated for user-facing changes
 - [ ] No secrets, keys, or PII in the diff, tests, or fixtures
 - [ ] Extension points untouched, or added via the existing registries (no core changes required)
 

@@ -1,5 +1,8 @@
 # 3. Core Modules
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 A module is a cohesive unit with one responsibility, a public **service** (application
 layer), the **ports** it depends on, and the **events** it emits/consumes. Modules never
 reach into each other's internals — they talk through services and the event bus.

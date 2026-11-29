@@ -1,5 +1,8 @@
 # 10. Sequence Diagrams
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 Mermaid sequence diagrams for the flows that matter. They render inline on GitHub.
 
 ## 10.1 Chat request — cache miss (happy path)

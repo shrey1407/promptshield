@@ -22,8 +22,8 @@ If another tool is a better match for you, use it — we'd rather you ship.
 |---|---|---|---|---|---|
 | Self-hostable (OSS) | ✅ | ✅ | ✅ (core) | ✅ | ❌ (managed edge) |
 | Runs with zero infra | ✅ (in-memory default) | ~ (needs config/DB for full) | ~ | ~ | ✅ (hosted) |
-| OpenAI-wire compatible | ✅ | ✅ | ✅ | ✅ (proxy) | ✅ |
-| Anthropic-wire compatible | ✅ | ~ (via translation) | ~ | ~ | ~ |
+| OpenAI-wire compatible | ~ (text chat; no tools/vision yet) | ✅ | ✅ | ✅ (proxy) | ✅ |
+| Anthropic-wire compatible | ~ (text messages; no tools/vision yet) | ~ (via translation) | ~ | ~ | ~ |
 | # providers | 15 | 100+ | many | many | several |
 | Inline **PII/secret redaction** before forward | ✅ (regex+checksums, ~20 countries; optional NER/Gitleaks sidecars) | ~ (guardrail hooks) | ✅ (guardrails) | ~ | ❌ |
 | **Prompt-injection** blocking | ✅ (heuristic + optional model classifier + fusion) | ~ | ✅ | ~ | ❌ |
@@ -45,7 +45,8 @@ is where PromptShield is honestly youngest.
   than trusting every app — redaction happens **before** the request leaves your network.
 - You want cost control, caching, routing, security, and a dashboard **in one self-hosted box** without
   wiring five tools together.
-- You want **drop-in** adoption (change `base_url`) for both OpenAI- and Anthropic-style code.
+- You want **drop-in** adoption (change `base_url`) for both OpenAI- and Anthropic-style text chat
+  (tool calling and images aren't proxied yet).
 - You don't want a per-token SaaS bill or your prompts flowing through a third party.
 
 ## When to choose another tool

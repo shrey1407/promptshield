@@ -19,7 +19,7 @@ from gliner import GLiNER
 MODEL = os.environ.get("MODEL", "urchade/gliner_multi_pii-v1")
 # Entity types to extract. GLiNER is zero-shot, so these can be tuned without retraining.
 LABELS = [s.strip() for s in os.environ.get(
-    "LABELS", "full address,location,organization"
+    "LABELS", "person,full address,location,organization"
 ).split(",") if s.strip()]
 
 model = GLiNER.from_pretrained(MODEL)

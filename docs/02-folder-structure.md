@@ -1,5 +1,8 @@
 # 2. Folder Structure
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 PromptShield is a **pnpm monorepo**. This document details the internal layout — first the
 monorepo top level, then the gateway backend (the most important part), then the dashboard.
 For the community/repo-root files see [repository structure](14-repo-structure.md).

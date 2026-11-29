@@ -3,19 +3,25 @@
 Documentation for PromptShield, a self-hosted AI Infrastructure Gateway. Read
 [`ARCHITECTURE.md`](ARCHITECTURE.md) for the shipped architecture and canonical vocabulary.
 
-> **Status: built.** All roadmap phases (0–6) are implemented and running — the design docs below
-> now describe a working system. Start with the developer guides.
+> **Start with the developer guides** — they describe the system as built. The numbered documents
+> (01–17) are the original design, written before implementation; they explain the reasoning but
+> drift from the shipped code in places (folder layout, collections, middleware, plugin loading,
+> event names). Where they disagree, the guides and the code win.
 
 ## Start here (developer guides)
 
 | Guide | What it covers |
 |---|---|
 | [Quickstart](QUICKSTART.md) | Install, run, first request in minutes. |
-| [Integration Manual](INTEGRATION.md) | Point your apps at the gateway: auth, the three wire formats (native/OpenAI/Anthropic), streaming, routing, caching, security behavior, rate limits, errors. |
+| [Integration Manual](INTEGRATION.md) | Point your apps at the gateway: auth, the three wire formats (native/OpenAI/Anthropic), streaming, routing, caching, security behavior, rate limits, errors, endpoint reference. |
+| [Integrations](INTEGRATIONS.md) | LangChain, LlamaIndex, Vercel AI SDK, LiteLLM, Continue, Cursor, n8n — and their limits. |
 | [Environment Reference](ENVIRONMENT.md) | Every environment variable, default, and meaning. |
 | [Architecture Overview](ARCHITECTURE.md) | Monorepo, layers, request lifecycle, subsystems, data model, deployment topologies. |
+| [How it compares](COMPARISON.md) | Positioning vs LiteLLM, Portkey, Helicone, Cloudflare AI Gateway. |
+| [DR runbook](guides/runbooks/dr.md) | Backup, restore, and region failover. |
+| [Contributing](../CONTRIBUTING.md) | Setup, scripts, adding a provider or detector, tests, CI. |
 
-## The 15 design deliverables
+## Original design documents (pre-implementation)
 
 | #  | Document | What it covers |
 |----|----------|----------------|
@@ -33,16 +39,14 @@ Documentation for PromptShield, a self-hosted AI Infrastructure Gateway. Read
 | 12 | [Plugin / extension system](12-plugin-system.md) | How every extension point is registered and loaded. |
 | 13 | [Roadmap: MVP → Enterprise](13-roadmap.md) | Phased delivery plan and milestones. |
 | 14 | [Repository structure](14-repo-structure.md) | Top-level monorepo layout and community files. |
-| 15 | [Contribution guidelines](../CONTRIBUTING.md) | How to contribute (lives at repo root by convention). |
 
-## Build & operations (production-grade delivery)
+### Build & operations plans
 
-Deeper build/ops docs that turn the architecture into a shippable, production-grade system.
 The roadmap ([13](13-roadmap.md)) is the *what/when*; these are the *how*, the *corner cases*,
-and the *operability*.
+and the *operability* — also written as plans before the build.
 
-| Doc | Document | What it covers |
-|-----|----------|----------------|
+| #  | Document | What it covers |
+|----|----------|----------------|
 | 15 | [Development plan](15-development-plan.md) | End-to-end phased build order: epics, work items, dependencies, exit gates, DoD. |
 | 16 | [Edge cases & hardening](16-edge-cases.md) | Exhaustive corner-case catalog by subsystem, each with required handling. |
 | 17 | [Production readiness](17-production-readiness.md) | SLOs, observability, scaling, resilience, security, DR, runbooks, go-live checklist. |
@@ -52,13 +56,11 @@ and the *operability*.
 
 ## Reading order
 
-- **New to the project?** 1 → 4 → 7 → 5 → 6.
-- **Building the MVP?** 13 (scope) → 15 (build plan, Phase F+0) → 2 (layout) → 3 (modules) →
-  8 (pipeline) → 7 (adapters).
-- **Delivering to production?** 15 (development plan) → 16 (edge cases) → 17 (production
-  readiness / go-live checklist).
-- **Adding an extension?** 12 (plugin system) → the relevant port doc (7 for providers,
-  8 for middleware, 9 for alert channels).
+- **New to the project?** Quickstart → Architecture Overview → Integration Manual.
+- **Operating it?** Environment Reference → DR runbook → 17 (production readiness targets).
+- **Adding an extension?** [Contributing](../CONTRIBUTING.md) (recipes for providers and detectors)
+  → 12 (plugin system, for the design intent).
+- **Curious about the design reasoning?** 1 → 4 → 7 → 5 → 13.
 
 ## Conventions used in these docs
 

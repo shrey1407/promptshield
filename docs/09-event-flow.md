@@ -1,5 +1,8 @@
 # 9. Event Flow
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 Everything that must happen *because of* a request but must not *block* it runs on an event
 bus: detailed usage persistence, rollup aggregation, audit, alerting, health updates. This
 keeps the hot path fast ([latency budget](04-request-lifecycle.md)) and decouples producers

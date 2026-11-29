@@ -18,7 +18,7 @@ unit named by the variable (`_MS`, `_SECONDS`, `_HOURS`).
 
 | Variable | Default | Description |
 |---|---|---|
-| `NODE_ENV` | `development` | `production` enables secure-by-default boot checks (refuses the default admin password). The Docker image sets it. |
+| `NODE_ENV` | `development` | `production` turns on secure-by-default boot checks: the gateway refuses a default or weak `DASHBOARD_ADMIN_PASSWORD` and doesn't seed the public `psk_dev_local` key. The Docker image sets it. |
 | `PORT` | `8080` | HTTP listen port. |
 | `LOG_LEVEL` | `info` | `fatal` \| `error` \| `warn` \| `info` \| `debug` \| `trace`. |
 | `DEFAULT_PROVIDER` | `mock` | Provider used when a request doesn't specify one. Set to `openai`, `anthropic`, … in production. |
@@ -48,9 +48,9 @@ Two planes: **apps** authenticate with `psk_` API keys on `/v1/*`; **humans** lo
 | `AUTH_STRATEGY` | `both` | `both` (psk_ keys **and** dashboard JWTs) \| `apikey` (keys only, locks out the dashboard login) \| `jwt` (JWT only). |
 | `JWT_SECRET` | *(ephemeral random + warning)* | HS256 secret signing dashboard session tokens. Unset → a random per-process secret (sessions reset on restart, not shared across replicas). When set it must be ≥32 chars and not a placeholder, or the gateway refuses to boot. Generate: `openssl rand -hex 32`. **Required for any multi-replica deployment.** |
 | `DASHBOARD_ADMIN_EMAIL` | `admin@promptshield.local` | Seeded dashboard admin login (every boot, all storage modes; not on `ROLE=worker`). |
-| `DASHBOARD_ADMIN_PASSWORD` | `admin` *(dev only)* | Admin password, reset to this value on each boot. The default logs a warning; with `NODE_ENV=production` the gateway refuses to boot unless it's ≥8 chars and not `admin`. Login is throttled per IP and per account. |
+| `DASHBOARD_ADMIN_PASSWORD` | `admin` *(dev only)* | Admin password, reset to this value on each boot. The default logs a warning; with `NODE_ENV=production` the gateway refuses to boot unless it's ≥8 chars and not `admin`. `POST /api/auth/login` is throttled to 20 attempts/min per IP and 10/min per account (then `429` + `Retry-After`). |
 | `SESSION_TTL_HOURS` | `12` | Dashboard session-token lifetime. |
-| `PROMPTSHIELD_DEV_KEY` | `psk_dev_local` | Dev `psk_` key auto-seeded in memory mode (and by `pnpm seed`). |
+| `PROMPTSHIELD_DEV_KEY` | `psk_dev_local` | Owner-role `psk_` key seeded at boot in memory mode (and by `pnpm seed`). Under `NODE_ENV=production` the boot-time seed skips the public default; create keys from the dashboard instead. |
 
 ## Provider credentials
 
@@ -68,7 +68,8 @@ Credentials follow a **naming convention** — no per-provider config needed. Fo
 
 **Built-in providers:** `openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `fireworks`, `together`,
 `openrouter`, `vllm`, `ollama`, `gmi`, `dashscope`, `siliconflow`, `moonshot`, plus `mock` (no key).
-`vllm`/`ollama`/`mock` are local and need no key.
+`vllm`/`ollama`/`mock` are local and need no key. A provider that needs a key and has none reports
+`unconfigured` on the Health page and raises no alert.
 
 ## Default policy (per-org/project override at runtime)
 
@@ -77,7 +78,7 @@ policy** (`PUT /api/settings/policy`), applied within the ~30s policy cache.
 
 | Variable | Default | Description |
 |---|---|---|
-| `RATE_LIMIT_RPM` | `100` | Data-plane requests/min per principal (token bucket, `X-RateLimit-*` headers, 429). |
+| `RATE_LIMIT_RPM` | `100` | Data-plane requests/min per API key (token bucket, `X-RateLimit-*` headers, 429). |
 | `CACHE_ENABLED` | `true` | Enable the exact-match prompt cache. |
 | `CACHE_TTL_SECONDS` | `3600` | Cache entry TTL. |
 | `CACHE_SCOPE` | `project` | `global` \| `org` \| `project`. Cache-key isolation boundary. |
@@ -91,14 +92,15 @@ Only **deterministic** requests (temperature `0`/unset) are cached.
 | Variable | Default | Description |
 |---|---|---|
 | `DEFAULT_ROUTING_STRATEGY` | `explicit` | `explicit` \| `cheapest` \| `fastest` \| `fallback` \| `balanced`. Ordering across candidate `(provider, model)` targets. |
-| `RETRY_MAX` | `2` | Retries per candidate on retryable errors (timeouts, 5xx) before falling back. |
+| `RETRY_MAX` | `2` | Retries per candidate on retryable errors (timeouts, `429`, `5xx`) before falling back. |
+| `DEFAULT_MAX_TOKENS` | `4096` | Completion cap applied when a request omits `max_tokens`, so providers (e.g. OpenRouter) don't reserve the model's full output budget and reject low-credit accounts. Also bounds cost. `0` = pass through (the provider decides). |
 
 ## Security — core
 
 | Variable | Default | Description |
 |---|---|---|
 | `SECURITY_ENABLED` | `true` | Master switch for the request/response security scan. |
-| `SECURITY_ON_VIOLATION` | `redact` | `log` \| `redact` \| `block`. Prompt-injection **always** blocks regardless. |
+| `SECURITY_ON_VIOLATION` | `redact` | `log` \| `redact` \| `block`. A prompt injection can't be safely masked, so `redact` escalates it to a block; `block` blocks every finding; `log` only records (injection included). |
 | `SECURITY_SCAN_RESPONSES` | `false` | Also scan provider responses (catch secrets/PII the model echoes) before caching. |
 | `SECURITY_STORE_SAMPLE` | `true` | Store a redacted sample of the offending prompt on the security event (secrets/PII masked; injection text kept visible). |
 
@@ -162,6 +164,7 @@ classifier, else the LLM-as-judge is used.
 |---|---|---|
 | `ALERT_WEBHOOK_URL` | *(unset)* | Webhook (e.g. Slack) for triggered alerts. |
 | `API_RATE_LIMIT_RPM` | `600` | Per-key rate limit on the control plane (`/api/*`). |
+| `TRUST_PROXY` | `false` | Express `trust proxy`: `false`, a hop count (`1` behind one reverse proxy), or proxy IPs/CIDRs (`loopback, 10.0.0.0/8`). Set it when the gateway sits behind nginx/an ingress so the per-IP login throttle sees real client IPs. `true` trusts every hop — only safe if nothing can reach the gateway directly. |
 | `HEALTH_PROBE_ENABLED` | `true` | Background provider health monitor. |
 | `HEALTH_PROBE_INTERVAL_MS` | `30000` | Health probe interval. |
 | `BILLING_LOW_CREDIT_USD` | `5` | Low-credit alert threshold for providers exposing a balance API. |

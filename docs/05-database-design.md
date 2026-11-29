@@ -1,5 +1,8 @@
 # 5. Database Design
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 Two stores, clear split of duty:
 
 - **MongoDB** — system of record. Config (orgs/projects/keys/policies/budgets), the usage

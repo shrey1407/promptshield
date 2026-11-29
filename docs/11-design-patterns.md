@@ -1,5 +1,8 @@
 # 11. Design Patterns Used
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 Each pattern is here to solve a concrete PromptShield problem, not for its own sake. This is
 the map from "pattern" → "where" → "why".
 

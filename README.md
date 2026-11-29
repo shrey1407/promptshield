@@ -147,6 +147,37 @@ The React dashboard covers **Playground · Logs** (Sentry-style with one-click A
 Analytics · Cost · Security** (see blocked injections + redacted samples) **· Budgets · Health · API
 Keys · Labs**. Run `pnpm --filter @promptshield/dashboard dev` (→ `:5173`).
 
+## Highlights for reviewers
+
+- **Reserve-then-settle budgets** — [`budget.service.ts`](apps/gateway/src/services/budget.service.ts):
+  the estimated cost is reserved on an atomic counter before the provider call, settled with the
+  actual cost after, and refunded on failure, so concurrent requests can't overshoot a hard cap.
+- **Noisy-OR signal fusion** — [`security-fusion.ts`](apps/gateway/src/services/security-fusion.ts):
+  regex, NER, secret-scanner and classifier confidences are fused per span (`1 − Π(1 − pᵢ)`), so
+  several weak signals that agree cross the threshold while a lone weak one doesn't.
+- **Linear-time detectors + checksum validators** —
+  [`detectors.ts`](apps/gateway/src/infrastructure/security/detectors.ts): ~40 token formats and
+  ~20 national/financial ID schemes (Luhn, Verhoeff, mod-97, ISO 7064, …), written to stay linear on
+  adversarial input and covered by a 100k-character ReDoS regression suite.
+- **Pre-first-token streaming fallback** — [`chat.service.ts`](apps/gateway/src/services/chat.service.ts):
+  a stream that fails before its first token moves to the next routing candidate; once a token is
+  sent it's committed, so content is never duplicated.
+- **Idempotent analytics aggregator** — [`aggregator.ts`](apps/gateway/src/workers/aggregator.ts):
+  day/month cost rollups built from at-least-once events, deduplicated by correlation id so
+  redelivery never double-counts.
+
+## Known limitations
+
+- No mid-stream failover: after the first token, a provider failure ends the stream.
+- Tool/function calling, `response_format`, and image content aren't proxied — the OpenAI/Anthropic
+  endpoints carry text chat.
+- Pricing comes from a static catalog. Unknown models are flagged `pricingUnknown`, metered at $0, and
+  rejected under blocking budgets.
+- Redis Streams and the Helm chart are verified by tests and config rendering, not on a production
+  cluster.
+- The ML sidecars (injection classifier, multilingual NER, Gitleaks) are opt-in, separately built
+  images; without them, detection is the in-process regex/checksum layer.
+
 ## Documentation
 
 - **[Quickstart](docs/QUICKSTART.md)** — install, run, first request.
@@ -158,7 +189,7 @@ Keys · Labs**. Run `pnpm --filter @promptshield/dashboard dev` (→ `:5173`).
 - **[Architecture Overview](docs/ARCHITECTURE.md)** — monorepo, layers, request lifecycle, subsystems,
   data model, deployment topologies.
 - **[How it compares](docs/COMPARISON.md)** — vs LiteLLM, Portkey, Helicone, Cloudflare AI Gateway.
-- **[Full docs index](docs/README.md)** — the 15 design deliverables + build/ops docs.
+- **[Full docs index](docs/README.md)** — the guides above plus the original design documents.
 
 ## Tech stack
 

@@ -1,137 +1,174 @@
 # Contributing to PromptShield
 
-Thanks for helping build the open-source AI Infrastructure Gateway. PromptShield is designed
-so that **most contributions are additive plugins** — a new provider, middleware, detector,
-cache backend, or alert channel — that never touch the core. This guide gets you from clone
-to merged PR.
+Thanks for helping. PromptShield is a TypeScript pnpm monorepo; most contributions — a provider, a
+detector, a routing strategy — are additive and don't touch the core. Start with
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the pieces fit.
 
-> New here? Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the shipped design, then
-> [`docs/README.md`](docs/README.md) for the architecture. The single most useful doc for
-> contributors is the [plugin system](docs/12-plugin-system.md).
+## Setup
 
-## 1. Ways to contribute
-
-| You want to… | Start here |
-|--------------|-----------|
-| Add an LLM provider | [Provider adapters](docs/07-provider-adapters.md) §7.6 checklist |
-| Add a pipeline middleware | [Middleware pipeline](docs/08-middleware-pipeline.md) §8.5 |
-| Add a security detector | [Core modules](docs/03-core-modules.md) → Security + [plugins](docs/12-plugin-system.md) |
-| Add an alert channel | [Plugin system](docs/12-plugin-system.md) §12.5 |
-| Add a cache/storage backend | [Plugin system](docs/12-plugin-system.md) §12.1 |
-| Build a dashboard panel | [Plugin system](docs/12-plugin-system.md) §12.6 |
-| Fix a bug / improve docs | grab a `good-first-issue` |
-
-## 2. Development setup
-
-Prerequisites: **Node 20+**, **pnpm 9+**, **Docker** (for Mongo + Redis).
+Prerequisites: **Node 20+** (20.12+ to use a `.env` file — the gateway loads it with Node's built-in
+loader), **pnpm 9**, and optionally **Docker** (MongoDB/Redis and the security sidecars).
 
 ```bash
 git clone https://github.com/shrey1407/promptshield.git
 cd promptshield
 pnpm install
-cp .env.example .env
-docker compose -f docker/docker-compose.yml up -d   # Mongo + Redis
-pnpm seed                                            # create a dev org/project/key
-pnpm dev                                             # gateway + dashboard
+pnpm dev                                    # gateway on :8080 — in-memory, zero infra
+pnpm --filter @promptshield/dashboard dev   # dashboard on :5173 (second terminal)
+./scripts/demo.sh                           # smoke test: injection blocked, PII redacted, cache hit
 ```
 
-Send a test request:
+No `.env` is needed: memory backends, the `mock` provider, a dev key `psk_dev_local`, and a dashboard
+login `admin@promptshield.local` / `admin`. Copy `.env.example` to `.env` to change settings (every
+variable is in [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md)). For Mongo + Redis:
+`docker compose -f docker/docker-compose.yml up -d`, then `STORAGE=mongo CACHE=redis pnpm seed`.
 
-```bash
-curl -X POST http://localhost:8080/v1/chat \
-  -H "Authorization: Bearer $PROMPTSHIELD_DEV_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"provider":"openai","model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}'
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Gateway with hot reload (`tsx watch`). |
+| `pnpm start` | Gateway, no watch. |
+| `pnpm worker` | Workers only (`ROLE=worker`, no HTTP; needs `EVENT_BUS=redis`). |
+| `pnpm seed` | Seed the dev org/project/user/key into the configured store. |
+| `pnpm typecheck` | `tsc --noEmit` over `packages/*`, `apps/gateway`, and `scripts`. |
+| `pnpm test` / `pnpm test:watch` | Vitest, once / in watch mode. |
+| `pnpm format` | Prettier over the **whole** repo — see [Style](#style). |
+| `pnpm --filter @promptshield/dashboard <dev\|build\|preview\|typecheck>` | Dashboard dev server, production build (type-checks first), preview, type-check. |
+
+## Repository layout
+
+```
+apps/gateway/src/
+  config.ts           zod schema for every env var (fails fast at boot)
+  container.ts        DI wiring — the only place that chooses concrete implementations
+  main.ts             entrypoint: roles, boot-time seeding, graceful shutdown
+  http/               app.ts (routes + role gates), controllers/, middleware/, dto.ts
+  services/           use cases: chat, security, budget, routing, analytics, …
+  infrastructure/     memory / Mongo / Redis adapters, auth strategies, detectors, sidecar clients
+  workers/            event consumers: usage recorder, aggregator, alerts, audit, monitor
+apps/dashboard/src/   pages/, components/, lib/ (API client, types)
+packages/core/        entities, ports, events, errors, policy — no I/O
+packages/providers/   base/ (BaseAdapter, OpenAICompatibleAdapter), anthropic/, gemini/, mock/,
+                      catalog.ts, registry.ts
+packages/shared/      constants shared by gateway, SDK and dashboard
+packages/sdk/         typed client
+docker/  deploy/helm/ Dockerfiles, compose files, nginx template, sidecars; Helm chart
+docs/                 developer guides + the original design documents
+examples/  scripts/   example clients; demo.sh, seed.ts
 ```
 
-## 3. Project layout (where things go)
+Dependencies point inward: everything may import `packages/core`; `core` imports nothing, and no
+package imports from `apps/*`. Services depend on ports, never on infrastructure classes —
+`container.ts` does the wiring.
 
-- `apps/gateway` — backend. Business logic in `services/`, HTTP in `http/`, infra in
-  `infrastructure/`. Keep controllers thin.
-- `apps/dashboard` — React UI. Talks only to `/api/*`.
-- `packages/core` — domain entities + **ports**. Zero runtime deps. Changing a port is a big
-  deal (see §7).
-- `packages/providers` — provider adapters.
-- `packages/shared` / `packages/sdk` — shared types and the client SDK.
+## Adding a provider
 
-Respect the dependency direction: `core` ← everything; nothing depends on `apps/*`. See
-[folder structure](docs/02-folder-structure.md).
+**OpenAI-compatible API** (most providers): add one entry to `OPENAI_COMPATIBLE_PROVIDERS` in
+[`packages/providers/src/catalog.ts`](packages/providers/src/catalog.ts). `registerBuiltInProviders`
+registers every entry; no other code changes.
 
-## 4. Adding a provider (most common PR)
+```ts
+{
+  name: 'acme',
+  defaultBaseUrl: 'https://api.acme.ai/v1',
+  capabilities: { chat: true, stream: true, embeddings: false },
+  models: [{ id: 'acme-large', contextWindow: 128_000, pricing: usd(500, 1_500) }], // micro-USD per 1K tokens
+  // authScheme: 'none',        // local servers that take no auth header (vLLM, Ollama)
+  // billing: { url, extract }, // optional balance endpoint, shown on the Health page
+},
+```
 
-1. `packages/providers/src/<name>/` — `<name>.adapter.ts` extending `BaseAdapter` (or
-   `BaseHttpProvider` for OpenAI-compatible APIs), `pricing.ts`, `mappers.ts`.
-2. Implement `chat` (+ `stream`/`embeddings` if supported), `countTokens`, `estimateCost`,
-   `listModels`, `healthCheck`; add `getBilling` only if the vendor exposes billing.
-3. Register in `packages/providers/src/index.ts`.
-4. Add fixtures under `__fixtures__/` and make the **provider conformance suite** pass:
-   ```bash
-   pnpm test:adapters --provider <name>
-   ```
-5. Update the provider matrix in the README and add an adapter README with supported models.
+Credentials follow the naming convention — `ACME_API_KEY`, optional `ACME_BASE_URL`, and
+`ACME_API_KEYS=k1,k2` for rotation. List and price the models you support: unlisted models still work
+but are flagged `pricingUnknown` and fail closed under a blocking budget.
 
-No changes to `core`, `services`, or the dashboard should be needed. Use the **`new-provider`**
-issue template.
+**Any other API:** create `packages/providers/src/<name>/<name>.adapter.ts` extending `BaseAdapter`
+and implement `invoke()` (normalized request → vendor format → `NormalizedChatResponse`); add
+`stream()`, `embeddings()`, `healthCheck()` or `getBilling()` as the vendor supports them. `BaseAdapter`
+supplies the circuit breaker, error mapping, token estimates and cost. Register it in
+`registerBuiltInProviders` ([`packages/providers/src/index.ts`](packages/providers/src/index.ts));
+[`anthropic/`](packages/providers/src/anthropic) and [`gemini/`](packages/providers/src/gemini) are
+worked examples.
 
-## 5. Coding standards
+Either way, add a test with a stubbed `fetch` (`vi.stubGlobal('fetch', …)`) covering the request
+mapping, the response/stream parsing, and an error status, and add the name to the provider lists in
+`README.md`, `docs/INTEGRATION.md`, `docs/ENVIRONMENT.md` and `.env.example`.
 
-- **TypeScript strict.** No `any` on public surfaces. Types/interfaces `PascalCase`, values
-  `camelCase`, files/folders `kebab-case`.
-- **Depend on ports, not implementations.** Never `new` infrastructure inside a service —
-  inject it. Never import a concrete provider outside the registry.
-- **Never block the hot path.** Side-effects go through the [event bus](docs/09-event-flow.md).
-- **No secrets in code or logs.** API keys are hashed; provider credentials are secret-manager
-  refs. Loggers redact.
-- **Lint/format:** `pnpm lint && pnpm format`. Config is shared at the root; don't override
-  per-package without discussion.
+## Adding a security detector
 
-## 6. Testing
+Detectors implement the `Detector` port (`category` + `detect(text) → Detection[]` spans) and are
+registered in `registerBuiltInDetectors`
+([`apps/gateway/src/infrastructure/security/detectors.ts`](apps/gateway/src/infrastructure/security/detectors.ts)).
+Most are one `RegexDetector` line with an optional validator:
 
-| Level | Command | Expectation |
-|-------|---------|-------------|
-| Unit | `pnpm test` | services tested against in-memory port fakes |
-| Adapter conformance | `pnpm test:adapters` | every provider passes the shared suite |
-| Integration | `pnpm test:int` | pipeline over ephemeral Mongo/Redis (testcontainers) |
-| Type + lint | `pnpm typecheck && pnpm lint` | clean |
+```ts
+registry.register(new RegexDetector('national_id', /\b\d{3}-\d{4}-\d{4}\b/, 'high', myChecksumValid));
+```
 
-New behavior ships with tests. Bug fixes ship with a regression test. Adapters must pass the
-conformance suite before review.
+- **Severity drives the action:** `high`/`medium` spans are redacted; `low` ones are only recorded, so
+  use `low` for patterns that collide with ordinary numbers (or add a checksum validator).
+- **New category?** Add it to `SecurityCategory` in `packages/core/src/events.ts`.
+- **Keep it linear-time.** Every prompt runs through every detector, so a backtracking-prone regex is
+  a denial of service. Anchor the start of a run with a lookbehind, bound repetition
+  (`{1,64}`, not `+`), and avoid nested quantifiers over overlapping classes.
+- **Test it** in `detectors.test.ts`: true positives, near misses, checksum failures, and the
+  100k-character linear-time suite (`linear-time detectors (ReDoS regression)`).
 
-## 7. Changing a port (`packages/core`)
+## Tests
 
-Ports are contracts many plugins depend on. If you must change one:
-1. Open an issue/ADR first (`docs/adr/`) describing the change and migration.
-2. Prefer **additive** changes (optional methods/fields).
-3. A breaking change bumps the package **major** and updates every built-in implementation +
-   the conformance suites in the same PR.
+- Vitest, colocated as `*.test.ts` next to the code (`apps/gateway/src/**`, `packages/**`). The root
+  `vitest.config.ts` aliases the `@promptshield/*` packages to source, so no build step is needed.
+- Unit-test services against the in-memory implementations (`InMemory*` repositories, cache, spend
+  store, event bus) rather than mocks of them; a small capturing `EventBus` is enough to assert events.
+- Never call a real LLM provider: use the `mock` provider or a stubbed `fetch`.
+- New behavior ships with tests; a bug fix ships with a regression test.
 
-## 8. Commits & PRs
+## What CI checks
 
-- **Conventional Commits:** `feat(providers): add mistral adapter`,
-  `fix(cache): correct TTL rounding`, `docs: ...`, `chore: ...`.
-- Add a **changeset** for user-facing changes to published packages: `pnpm changeset`.
-- One logical change per PR. Fill in the PR template (what/why/testing). Link the issue.
-- Keep diffs focused — don't reformat unrelated files.
-- CI must be green: typecheck, lint, unit, adapter conformance, build.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes and PRs to `main`:
 
-## 9. Reviews & ownership
+1. `pnpm install --frozen-lockfile` (commit `pnpm-lock.yaml` when dependencies change),
+2. `pnpm typecheck`,
+3. `pnpm test`,
+4. `pnpm --filter @promptshield/dashboard build` (type-check + production build).
 
-- `CODEOWNERS` routes reviews (e.g. provider dirs, security paths). Security-sensitive changes
-  (auth, detectors, credential handling) require a maintainer review.
-- Be responsive to review; maintainers aim to triage within a few days.
+There's no lint or format gate yet. Tagging `v*` also runs
+[`docker-publish.yml`](.github/workflows/docker-publish.yml), which publishes the gateway and dashboard
+images to GHCR.
 
-## 10. Security
+## Style
 
-Do **not** open public issues for vulnerabilities. Follow [`SECURITY.md`](SECURITY.md) for
-private disclosure. PromptShield handles prompts and provider credentials — treat anything
-touching auth, secrets, or the security pipeline as sensitive.
+- TypeScript strict; no `any` on public surfaces. Types `PascalCase`, values `camelCase`, files
+  `kebab-case`.
+- Money is integer **micro-units** end to end; convert only for display.
+- Side effects (usage, alerts, audit) go through the event bus, not the request path.
+- No secrets in code, tests, fixtures or logs.
+- Prettier config lives in `.prettierrc`. Not every file conforms yet, so format only the files you
+  change (`pnpm exec prettier --write <files>`) rather than running `pnpm format`, which rewrites the
+  whole repo.
 
-## 11. Community
+## Changing a port (`packages/core`)
 
-- Be excellent to each other — see [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
-- Discussion: GitHub Discussions for design, Issues for bugs/features.
-- Larger changes: propose an **ADR** in `docs/adr/` before big PRs so the design is agreed
-  before the code.
+Ports are contracts that every adapter implements. Prefer additive changes (optional methods or
+fields); if a change is breaking, update every built-in implementation in the same PR and call it out
+in the PR description.
 
-Welcome aboard — every new provider, detector, and channel makes PromptShield more useful for
-everyone. 🛡️
+## Commits and pull requests
+
+- [Conventional Commits](https://www.conventionalcommits.org/): `feat(providers): add acme`,
+  `fix(cache): include routing in the key`, `docs: …`.
+- One logical change per PR; fill in the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and link the
+  issue. Update the docs when behavior or env vars change, and add a line to
+  [`CHANGELOG.md`](CHANGELOG.md) for user-facing changes.
+- Keep diffs focused — no unrelated reformatting.
+
+## Security
+
+Don't open public issues for vulnerabilities — follow [`SECURITY.md`](SECURITY.md). Treat changes to
+auth, credentials, or the security pipeline as sensitive and explain the threat model in the PR.
+
+## Community
+
+Be excellent to each other — see [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Use GitHub Discussions for
+questions and design ideas, and Issues for bugs and feature requests.

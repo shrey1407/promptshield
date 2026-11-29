@@ -1,5 +1,8 @@
 # 8. Middleware Pipeline
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 The pipeline is a **chain of responsibility**: an ordered list of middleware, each able to
 enrich the `RequestContext`, short-circuit with a typed error, or pass control on. Order is
 deliberate — cheap rejections run before expensive work, and nothing hits a provider before

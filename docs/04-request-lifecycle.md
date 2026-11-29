@@ -1,5 +1,8 @@
 # 4. Internal Request Lifecycle
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 This is the hot path for `POST /v1/chat`. Every stage can short-circuit with a typed error.
 Stages 1–7 are the **middleware pipeline** ([doc 8](08-middleware-pipeline.md)); stages 8–13
 are the `ChatService` use-case; stages 11–13 are async off the [event bus](09-event-flow.md).

@@ -1,5 +1,11 @@
 # 6. API Design
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+>
+> For the routes and roles that actually ship, see the
+> [endpoint reference](INTEGRATION.md#endpoint-reference).
+
 Two API surfaces:
 
 - **Data plane `/v1/*`** — provider-agnostic inference. Called by company apps with an API

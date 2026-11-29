@@ -1,5 +1,8 @@
 # 15. End-to-End Development Plan
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 This is the **build plan** — the ordered, dependency-aware way to construct PromptShield from
 an empty repo to an enterprise-grade platform. The [roadmap](13-roadmap.md) says *what* ships
 in each phase and *why*; this document says *how to build it*, *in what order*, *what "done"

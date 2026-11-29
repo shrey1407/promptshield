@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: injection-guard
-          image: "{{ .Values.injectionGuard.image.repository }}:{{ .Values.injectionGuard.image.tag }}"
+          image: "{{ required "injectionGuard.image.repository is required when injectionGuard.enabled — build and push docker/injection-guard" .Values.injectionGuard.image.repository }}:{{ .Values.injectionGuard.image.tag }}"
           ports: [{ containerPort: 8091 }]
           {{- with .Values.injectionGuard.model }}
           env:

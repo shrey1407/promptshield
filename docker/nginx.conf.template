@@ -1,0 +1,34 @@
+# Serve the dashboard SPA and proxy /api + /v1 to the gateway.
+# Rendered at container start by the nginx image's envsubst step (/etc/nginx/templates/*.template).
+# GATEWAY_UPSTREAM is the gateway base URL with no trailing slash — default http://gateway:8080
+# (compose); the Helm chart sets http://<release>-gateway:8080.
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  # SPA fallback — client-side routing.
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+
+  # Control plane.
+  location /api/ {
+    proxy_pass ${GATEWAY_UPSTREAM};
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+
+  # Data plane (incl. SSE streaming).
+  location /v1/ {
+    proxy_pass ${GATEWAY_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;      # stream SSE chunks as they arrive
+    proxy_read_timeout 300s;  # long completions (provider timeout × retries) outlive nginx's 60s default
+  }
+}

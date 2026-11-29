@@ -1,5 +1,10 @@
-# Production-shaped topology: data-plane / control-plane / worker split behind Redis Streams.
-#   docker compose -f docker/docker-compose.prod.yml up --build
+# Production-shaped single-host topology: gateway (HTTP data + control plane) / worker split over
+# Redis Streams + Mongo, plus the dashboard and the three security sidecars (built from source).
+#   JWT_SECRET=... DASHBOARD_ADMIN_PASSWORD=... docker compose -f docker/docker-compose.prod.yml up -d --build
+#
+# Scaling: one gateway container owns host port 8080. To run several gateway replicas, drop the
+# host port, put a load balancer in front, and use `--scale gateway=N` — or use the Helm chart
+# (deploy/helm/promptshield), which runs the gateway behind a Service with an HPA.
 services:
   mongo:
     image: mongo:7
@@ -50,10 +55,9 @@ services:
       SECURITY_SECRETS: "true"
     depends_on: [mongo, redis, injection-guard, pii-guard, secrets-guard]
     ports: ["8080:8080"]
-    deploy: { replicas: 2 }
     restart: unless-stopped
 
-  # Event consumers + monitor (scale independently of the gateway).
+  # Event consumers + monitor (scale independently of the gateway; no ports, so replicas are fine).
   worker:
     build: { context: .., dockerfile: docker/Dockerfile.gateway }
     environment:
@@ -63,12 +67,18 @@ services:
       EVENT_BUS: redis
       MONGO_URI: mongodb://mongo:27017
       REDIS_URL: redis://redis:6379
+    # The image's HEALTHCHECK probes the HTTP /health endpoint, which a worker doesn't serve.
+    # Compose restarts the container if the process exits.
+    healthcheck:
+      disable: true
     depends_on: [mongo, redis]
     deploy: { replicas: 2 }
     restart: unless-stopped
 
   dashboard:
     build: { context: .., dockerfile: docker/Dockerfile.dashboard }
+    environment:
+      GATEWAY_UPSTREAM: http://gateway:8080   # nginx proxy target for /api + /v1
     depends_on: [gateway]
     ports: ["5173:80"]
     restart: unless-stopped

@@ -1,0 +1,15 @@
+# Keep the Docker build context small and secret-free. The Dockerfiles COPY only what they need,
+# but the whole context is sent to the daemon — never ship local env files or dependencies.
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+**/*.tsbuildinfo
+.git
+.github
+.claude
+CLAUDE.md
+**/.DS_Store

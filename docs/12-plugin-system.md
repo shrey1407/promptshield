@@ -1,5 +1,11 @@
 # 12. Extension / Plugin System
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+>
+> For extension recipes that match the shipped code (providers, detectors), see
+> [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-provider).
+
 PromptShield's premise is that the **common needs are built in and everything else is a
 plugin**. A plugin is a module that implements a known port and registers itself. No core
 edits, no forks. This document is the contract for every extension point.

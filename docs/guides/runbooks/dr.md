@@ -1,14 +1,14 @@
 # Runbook: Disaster Recovery
 
 Targets (default; tighten per SLA): **RPO ≤ 5 min**, **RTO ≤ 30 min** single-region /
-≤ 5 min with a warm standby. See [production readiness §dr](../../17-production-readiness.md#dr).
+≤ 5 min with a warm standby. See [production readiness §dr](../../17-production-readiness.md#dr--disaster-recovery).
 
 ## What holds state
 
 | Store | Role | Loss impact |
 |-------|------|-------------|
 | MongoDB | system of record (config, usage log, rollups, audit, alerts) | authoritative — must be backed up |
-| Redis | cache, rate-limit + **spend counters**, event stream (`promptshield:events`) | cache expendable; counters reconcilable from Mongo; unacked stream entries replay |
+| Redis | cache, rate-limit + **spend counters**, event stream (`promptshield:events`) | cache expendable; counters re-seeded by hand from Mongo rollups (step 6); unacked stream entries replay |
 
 ## Backups
 
@@ -20,14 +20,25 @@ Targets (default; tighten per SLA): **RPO ≤ 5 min**, **RTO ≤ 30 min** single
 
 ## Restore (single region)
 
-1. Provision infra from the Helm chart: `helm install promptshield deploy/helm/promptshield`.
+1. Provision MongoDB and Redis (the chart doesn't bundle them), recreate the Secret holding
+   `JWT_SECRET` + `DASHBOARD_ADMIN_PASSWORD`, then install the chart:
+   `helm install promptshield deploy/helm/promptshield --set existingSecret=<secret-name>`.
 2. Restore MongoDB from the latest snapshot (+ replay oplog to the failure point).
-3. Start Redis (empty is fine — cache repopulates; counters rehydrate on next reconcile).
+3. Start Redis (empty is fine — the cache repopulates; spend counters restart at zero, see step 6).
 4. Bring up **workers first** (`ROLE=worker`) so the event stream drains, then the gateway
    (`ROLE=gateway`).
 5. Verify: `GET /health`, a `POST /v1/chat`, and that `/api/analytics/overview` returns data.
-6. Reconcile spend counters from Mongo truth (run the reconcile job) before re-enabling hard
-   budgets.
+6. Re-seed budget spend counters before relying on hard caps. There is no automated reconcile
+   job yet: counters live only in Redis, so after a Redis loss they restart at zero and hard
+   budgets under-count for the rest of the period. Keys are `budget:<budgetId>:<YYYY-MM>`
+   (monthly) or `budget:<budgetId>:<YYYY-MM-DD>` (daily, UTC), holding integer micro-units. For
+   each budget (`GET /api/budgets`), read the period's spend from
+   `GET /api/analytics/cost?from=<period start>&to=<today>&groupBy=projectId` (`costMicros`: sum
+   every row for an org-wide budget, or take the budget's project row) and write it back:
+
+   ```bash
+   redis-cli SET budget:<budgetId>:2026-11 <costMicros> EX 3456000   # monthly (40 d TTL); daily: EX 172800
+   ```
 
 ## Region failover (active-passive)
 
@@ -49,4 +60,4 @@ Targets (default; tighten per SLA): **RPO ≤ 5 min**, **RTO ≤ 30 min** single
 ## Related runbooks
 
 Redis outage, budget runaway, DLQ growth, and consumer lag are in
-[production readiness §runbooks](../../17-production-readiness.md#runbooks).
+[production readiness §runbooks](../../17-production-readiness.md#runbooks--operational-runbooks).

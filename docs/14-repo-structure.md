@@ -1,5 +1,8 @@
 # 14. Suggested GitHub Repository Structure
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 This is the top-level, GitHub-facing layout — the monorepo plus the community/CI/ops files an
 enterprise OSS project needs. For the *internal* code layout see
 [folder structure](02-folder-structure.md).

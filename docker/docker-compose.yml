@@ -1,6 +1,11 @@
 # Dev infrastructure for PromptShield.
-# The gateway runs with in-memory backends by default (no infra needed).
-# Start these only when STORAGE=mongo / CACHE=redis.
+# The gateway runs with in-memory backends by default (no infra needed). Start these only when
+# STORAGE=mongo / CACHE=redis / EVENT_BUS=redis:
+#   docker compose -f docker/docker-compose.yml up -d            # mongo + redis only
+#
+# The security sidecars are opt-in (profile "sidecars"): each builds a multi-GB image (torch / Gitleaks).
+# Naming a service starts it, e.g.  docker compose -f docker/docker-compose.yml up -d --build pii-guard
+# or start all three with           docker compose -f docker/docker-compose.yml --profile sidecars up -d --build
 services:
   mongo:
     image: mongo:7
@@ -20,11 +25,11 @@ services:
     restart: unless-stopped
 
   # Self-hosted prompt-injection classifier (Prompt Guard alternative). No API key, no external
-  # network. Bring it up on its own:  docker compose -f docker/docker-compose.yml up injection-guard
-  # Then point the gateway at it:
+  # network. Then point the gateway at it:
   #   SECURITY_INJECTION_URL=http://localhost:8091/classify   (INPUT_KEY defaults to "input")
   #   SECURITY_INJECTION_LLM=true   (or toggle it live in Settings → Runtime policy)
   injection-guard:
+    profiles: ["sidecars"]
     build:
       context: ./injection-guard
     container_name: promptshield-injection-guard
@@ -39,9 +44,9 @@ services:
     restart: unless-stopped
 
   # Multilingual PII NER (names/addresses/orgs across languages). No API key.
-  # Bring up:  docker compose -f docker/docker-compose.yml up pii-guard
   # Then:  SECURITY_PII_NER_URL=http://localhost:8092/detect   SECURITY_PII_NER=true
   pii-guard:
+    profiles: ["sidecars"]
     build:
       context: ./pii-guard
     container_name: promptshield-pii-guard
@@ -55,10 +60,10 @@ services:
       start_period: 60s
     restart: unless-stopped
 
-  # Exhaustive secret scanning (Gitleaks, 150+ rules). No API key. Lightweight.
-  # Bring up:  docker compose -f docker/docker-compose.yml up secrets-guard
+  # Exhaustive secret scanning (Gitleaks, 150+ rules). No API key. No ML.
   # Then:  SECURITY_SECRETS_URL=http://localhost:8093/scan   SECURITY_SECRETS=true
   secrets-guard:
+    profiles: ["sidecars"]
     build:
       context: ./secrets-guard
     container_name: promptshield-secrets-guard

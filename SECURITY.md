@@ -17,15 +17,20 @@ acknowledge within 72 hours and to ship a fix or mitigation as fast as the sever
 
 In scope: the gateway (`apps/gateway`), the provider adapters (`packages/providers`), the security
 detection pipeline and sidecars (`docker/*-guard`), auth, and the dashboard. Out of scope: issues that
-require a misconfiguration explicitly warned against in the docs (e.g. running with the default
-`JWT_SECRET`/admin password in production), or vulnerabilities in third-party LLM providers themselves.
+require a misconfiguration explicitly warned against in the docs (e.g. exposing a gateway running with
+`NODE_ENV=development` defaults — the `admin` password and the public `psk_dev_local` key — to an
+untrusted network), or vulnerabilities in third-party LLM providers themselves.
 
 ## Hardening checklist for operators
 
 - Set a strong `JWT_SECRET` (`openssl rand -hex 32`) and a real `DASHBOARD_ADMIN_PASSWORD`. The
   gateway enforces both: weak/placeholder secrets are rejected at boot, and `NODE_ENV=production`
-  (the Docker image default) refuses the default admin password. Unset `JWT_SECRET` falls back to
-  an ephemeral random secret — never a fixed one.
+  (the Docker image default) refuses the default admin password and doesn't seed the public
+  `psk_dev_local` key. Unset `JWT_SECRET` falls back to an ephemeral random secret — never a fixed
+  one (set it explicitly when running more than one replica).
+- Give each app its own `psk_` key with the least privilege it needs: role, scopes, and a provider
+  allowlist (enforced on every routing candidate and workflow step). Revocation is immediate.
+- Dashboard login is throttled per IP and per account (`429` + `Retry-After`).
 - Keep provider credentials in the gateway environment (or a secrets file via `CREDENTIAL_SOURCE=file`)
   — never in client apps.
 - Front the gateway with TLS; do not expose it to untrusted networks unauthenticated.

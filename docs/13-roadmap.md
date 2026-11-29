@@ -1,5 +1,8 @@
 # 13. Roadmap: MVP → Enterprise
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 Phased so each phase ships something usable and every later phase is *additive* — new
 adapters, strategies, and subscribers behind existing ports, rarely a rewrite. "The
 Kubernetes of AI gateways" is reached by growing the ecosystem around stable ports, not by

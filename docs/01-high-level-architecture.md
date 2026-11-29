@@ -1,5 +1,8 @@
 # 1. High-Level Architecture
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+
 ## 1.1 Goal
 
 PromptShield is a **gateway and control plane** for all of an organization's LLM traffic.

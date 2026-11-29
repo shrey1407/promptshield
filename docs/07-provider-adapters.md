@@ -1,5 +1,11 @@
 # 7. Provider Adapter Architecture
 
+> Original design document (pre-implementation). The shipped system is described in
+> [ARCHITECTURE.md](ARCHITECTURE.md); details here may differ.
+>
+> To add a provider to the shipped code, follow
+> [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-provider).
+
 Providers are the main extension point. Every vendor — OpenAI, Anthropic, Gemini, DeepSeek,
 Groq, Fireworks, Together, OpenRouter, Ollama, vLLM — implements **one interface** so the
 core never learns a vendor's wire format. Adding a provider is a self-contained folder plus
