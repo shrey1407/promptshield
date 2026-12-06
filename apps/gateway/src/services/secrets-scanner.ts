@@ -23,7 +23,8 @@ interface Finding {
 function ruleCategory(rule: string): SecurityCategory {
   const r = rule.toLowerCase();
   if (/private[-_ ]?key/.test(r)) return 'private_key';
-  if (/(?:connection|database|db|dsn|uri|url|mongo|postgres|mysql|redis|amqp)/.test(r)) return 'connection_string';
+  if (/(?:connection|database|db|dsn|uri|url|mongo|postgres|mysql|redis|amqp)/.test(r))
+    return 'connection_string';
   return 'api_key';
 }
 
@@ -56,7 +57,13 @@ export class HttpSecretsScanner implements SecretsScanner {
         const span = resolveSpan(text, f.match, f.start, f.end, cursor);
         if (!span) continue;
         cursor = span.end;
-        out.push({ category: ruleCategory(String(f.rule ?? '')), severity: 'high', start: span.start, end: span.end, confidence: 0.9 });
+        out.push({
+          category: ruleCategory(String(f.rule ?? '')),
+          severity: 'high',
+          start: span.start,
+          end: span.end,
+          confidence: 0.9,
+        });
       }
       return out;
     } catch {

@@ -20,7 +20,12 @@ const isVisibleTo = (alert: Alert, organizationId: string): boolean =>
   alert.organizationId === organizationId || alert.organizationId === SYSTEM_ORGANIZATION_ID;
 
 /** Notify on a recurrence that re-opens a resolved alert, or once the throttle window has passed. */
-const shouldFire = (previous: AlertStatus, lastSeenAt: Date, now: Date, throttleSeconds: number): boolean =>
+const shouldFire = (
+  previous: AlertStatus,
+  lastSeenAt: Date,
+  now: Date,
+  throttleSeconds: number,
+): boolean =>
   previous === 'resolved' || now.getTime() - lastSeenAt.getTime() >= throttleSeconds * 1000;
 
 /**
@@ -93,7 +98,12 @@ export class InMemoryAlertRepository implements AlertRepository {
       .slice(0, limit);
   }
 
-  async setStatus(organizationId: string, id: string, status: AlertStatus, includeSystem = true): Promise<Alert | null> {
+  async setStatus(
+    organizationId: string,
+    id: string,
+    status: AlertStatus,
+    includeSystem = true,
+  ): Promise<Alert | null> {
     const alert = this.byId.get(id);
     if (!alert || !isVisibleTo(alert, organizationId)) return null;
     if (!includeSystem && alert.organizationId === SYSTEM_ORGANIZATION_ID) return null;
@@ -109,7 +119,9 @@ export class MongoAlertRepository implements AlertRepository {
     this.collection = db.collection('alerts');
   }
   async ensureIndexes(): Promise<void> {
-    await this.collection.createIndex({ organizationId: 1, dedupeKey: 1 } as never, { unique: true });
+    await this.collection.createIndex({ organizationId: 1, dedupeKey: 1 } as never, {
+      unique: true,
+    });
     await this.collection.createIndex({ organizationId: 1, lastSeenAt: -1 } as never);
   }
 
@@ -145,7 +157,11 @@ export class MongoAlertRepository implements AlertRepository {
   }
 
   /** Fold a recurrence into the existing alert atomically; null when it doesn't exist yet. */
-  private async recur(input: AlertInput, now: Date, throttleSeconds: number): Promise<Recorded | null> {
+  private async recur(
+    input: AlertInput,
+    now: Date,
+    throttleSeconds: number,
+  ): Promise<Recorded | null> {
     const before = (await this.collection.findOneAndUpdate(
       { organizationId: input.organizationId, dedupeKey: input.dedupeKey } as never,
       recurrenceUpdate(input, now),
@@ -168,8 +184,15 @@ export class MongoAlertRepository implements AlertRepository {
     return docs.map(mapAlert);
   }
 
-  async setStatus(organizationId: string, id: string, status: AlertStatus, includeSystem = true): Promise<Alert | null> {
-    const scope = includeSystem ? { $in: [organizationId, SYSTEM_ORGANIZATION_ID] } : organizationId;
+  async setStatus(
+    organizationId: string,
+    id: string,
+    status: AlertStatus,
+    includeSystem = true,
+  ): Promise<Alert | null> {
+    const scope = includeSystem
+      ? { $in: [organizationId, SYSTEM_ORGANIZATION_ID] }
+      : organizationId;
     const doc = await this.collection.findOneAndUpdate(
       { _id: id, organizationId: scope } as never,
       { $set: { status, resolvedAt: status === 'resolved' ? new Date() : null } },

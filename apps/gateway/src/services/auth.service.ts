@@ -49,7 +49,13 @@ export class AuthService {
     return {
       token,
       expiresAt: new Date(nowMs + this.sessionTtlSeconds * 1000).toISOString(),
-      user: { id: user.id, email: user.email, name: user.name, role: user.role, organizationId: user.organizationId },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        organizationId: user.organizationId,
+      },
     };
   }
 }

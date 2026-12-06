@@ -84,7 +84,9 @@ export class JwtAuthStrategy implements AuthStrategy {
     if (cached && cached.expiresAt > now) return cached.user;
 
     const found = await this.users.findById(id);
-    const user: SessionUser = found ? { organizationId: found.organizationId, role: found.role } : null;
+    const user: SessionUser = found
+      ? { organizationId: found.organizationId, role: found.role }
+      : null;
     this.userCache.set(id, { user, expiresAt: now + USER_CACHE_TTL_MS });
     return user;
   }

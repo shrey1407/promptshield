@@ -12,7 +12,15 @@ import {
 } from 'recharts';
 import { dayLabel, num } from '../lib/format';
 import { useDailyUsage } from '../lib/usage';
-import { GRID, INK_2, axisProps, cursorFill, tooltipItemStyle, tooltipLabelStyle, tooltipStyle } from '../lib/charts';
+import {
+  GRID,
+  INK_2,
+  axisProps,
+  cursorFill,
+  tooltipItemStyle,
+  tooltipLabelStyle,
+  tooltipStyle,
+} from '../lib/chart-theme';
 import { Card, PageHeader, QueryState } from '../components/ui';
 
 export function Usage() {
@@ -39,7 +47,13 @@ export function Usage() {
                 <CartesianGrid stroke={GRID} vertical={false} />
                 <XAxis dataKey="period" tickFormatter={dayLabel} minTickGap={24} {...axisProps} />
                 <YAxis {...axisProps} width={44} allowDecimals={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} labelFormatter={dayLabel} cursor={cursorFill} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  labelStyle={tooltipLabelStyle}
+                  itemStyle={tooltipItemStyle}
+                  labelFormatter={dayLabel}
+                  cursor={cursorFill}
+                />
                 <Bar dataKey="requests" fill="#3987e5" radius={[4, 4, 0, 0]} maxBarSize={38} />
               </BarChart>
             </ResponsiveContainer>
@@ -51,10 +65,31 @@ export function Usage() {
                 <CartesianGrid stroke={GRID} vertical={false} />
                 <XAxis dataKey="period" tickFormatter={dayLabel} minTickGap={24} {...axisProps} />
                 <YAxis {...axisProps} width={52} allowDecimals={false} />
-                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} labelFormatter={dayLabel} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  labelStyle={tooltipLabelStyle}
+                  itemStyle={tooltipItemStyle}
+                  labelFormatter={dayLabel}
+                />
                 <Legend wrapperStyle={{ fontSize: 12, color: INK_2 }} iconType="plainline" />
-                <Line type="monotone" dataKey="promptTokens" name="prompt" stroke="#3987e5" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-                <Line type="monotone" dataKey="completionTokens" name="completion" stroke="#d95926" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                <Line
+                  type="monotone"
+                  dataKey="promptTokens"
+                  name="prompt"
+                  stroke="#3987e5"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="completionTokens"
+                  name="completion"
+                  stroke="#d95926"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
               </LineChart>
             </ResponsiveContainer>
           </Card>
@@ -73,7 +108,10 @@ export function Usage() {
                 </thead>
                 <tbody className="text-ink-2">
                   {points.map((p) => (
-                    <tr key={p.period} className="border-t border-line transition hover:bg-surface-hover">
+                    <tr
+                      key={p.period}
+                      className="border-t border-line transition hover:bg-surface-hover"
+                    >
                       <td className="py-2.5 text-ink">{p.period}</td>
                       <td className="py-2.5 text-right tnum">{num(p.requests)}</td>
                       <td className="py-2.5 text-right tnum">{num(p.promptTokens)}</td>

@@ -37,8 +37,19 @@ export async function ensureAdminUser(
   logger?: Logger,
 ): Promise<{ organization: Organization; project: Project; user: User }> {
   const now = new Date();
-  const organization: Organization = { id: ORG_ID, name: 'Dev Organization', slug: 'dev', createdAt: now };
-  const project: Project = { id: PROJECT_ID, organizationId: ORG_ID, name: 'Default', slug: 'default', createdAt: now };
+  const organization: Organization = {
+    id: ORG_ID,
+    name: 'Dev Organization',
+    slug: 'dev',
+    createdAt: now,
+  };
+  const project: Project = {
+    id: PROJECT_ID,
+    organizationId: ORG_ID,
+    name: 'Default',
+    slug: 'default',
+    createdAt: now,
+  };
   await insertIfAbsent(repos.organizations, organization);
   await insertIfAbsent(repos.projects, project);
 
@@ -47,7 +58,12 @@ export async function ensureAdminUser(
   const existing = await repos.users.findById(ADMIN_USER_ID);
   if (existing) {
     // Refresh email + password each boot so a changed DASHBOARD_ADMIN_PASSWORD takes effect.
-    await repos.users.update(ADMIN_USER_ID, { email, passwordHash, role: 'owner', projectId: PROJECT_ID });
+    await repos.users.update(ADMIN_USER_ID, {
+      email,
+      passwordHash,
+      role: 'owner',
+      projectId: PROJECT_ID,
+    });
   } else {
     await repos.users.insert({
       id: ADMIN_USER_ID,
@@ -66,7 +82,11 @@ export async function ensureAdminUser(
 }
 
 /** Create the known psk_ dev API key (memory mode / seed script). Idempotent by hash. */
-export async function seedDevKey(repos: Repositories, devKey: string, logger?: Logger): Promise<ApiKey> {
+export async function seedDevKey(
+  repos: Repositories,
+  devKey: string,
+  logger?: Logger,
+): Promise<ApiKey> {
   const hash = sha256(devKey);
   const existing = await repos.apiKeys.findByHash(hash);
   if (existing) return existing;

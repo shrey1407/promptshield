@@ -1,6 +1,6 @@
 # PromptShield dashboard — build the SPA, serve via nginx with SPA fallback.
 # Build context is the repo root: docker build -f docker/Dockerfile.dashboard .
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 RUN corepack enable
 WORKDIR /app
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.base.json ./
@@ -9,7 +9,7 @@ COPY apps/dashboard ./apps/dashboard
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @promptshield/dashboard build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30-alpine
 # The nginx entrypoint renders /etc/nginx/templates/*.template into /etc/nginx/conf.d at start-up,
 # substituting only variables matched by NGINX_ENVSUBST_FILTER (nginx's own $host etc. are left alone).
 # Override GATEWAY_UPSTREAM to point the proxy at your gateway service.

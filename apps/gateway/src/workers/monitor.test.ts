@@ -16,9 +16,11 @@ const silent: Logger = { debug() {}, info() {}, warn() {}, error() {}, child: ()
 
 /** A provider whose health probe we control — and can assert was never made. */
 function stubProvider(name: string, status: HealthProbe['status']) {
-  const healthCheck = vi.fn(
-    async (): Promise<HealthProbe> => ({ status, latencyMs: 12, checkedAt: new Date() }),
-  );
+  const healthCheck = vi.fn(async (): Promise<HealthProbe> => ({
+    status,
+    latencyMs: 12,
+    checkedAt: new Date(),
+  }));
   return { adapter: { name, healthCheck } as unknown as ProviderAdapter, healthCheck };
 }
 
@@ -32,7 +34,10 @@ function setup(keys: Record<string, string> = {}) {
   registry.register('ollama', () => ollama.adapter);
   const credentials: CredentialResolver = { resolve: async (p) => ({ apiKey: keys[p] }) };
   const published: DomainEvent[] = [];
-  const events: EventBus = { publish: async (e) => void published.push(e), subscribe: () => undefined };
+  const events: EventBus = {
+    publish: async (e) => void published.push(e),
+    subscribe: () => undefined,
+  };
   const healthRepo = new InMemoryProviderHealthRepository();
   const deps = { registry, credentials, healthRepo, events, logger: silent, timeoutMs: 1_000 };
   return { deps, openai, ollama, published, healthRepo, registry };
@@ -71,12 +76,19 @@ describe('monitor — unconfigured providers', () => {
     await probeProviders(deps); // unknown → unconfigured
     keys.openai = 'sk-test';
     await probeProviders(deps); // unconfigured → healthy
-    openai.healthCheck.mockResolvedValue({ status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'HTTP 503' });
+    openai.healthCheck.mockResolvedValue({
+      status: 'down',
+      latencyMs: 0,
+      checkedAt: new Date(),
+      detail: 'HTTP 503',
+    });
     await probeProviders(deps); // healthy → down
     delete keys.openai;
     await probeProviders(deps); // down → unconfigured
 
-    expect(openaiChanges()).toEqual([{ provider: 'openai', from: 'healthy', to: 'down', detail: 'HTTP 503' }]);
+    expect(openaiChanges()).toEqual([
+      { provider: 'openai', from: 'healthy', to: 'down', detail: 'HTTP 503' },
+    ]);
   });
 
   it('keeps a local server quiet until it has been seen up, then alerts when it goes down', async () => {
@@ -92,9 +104,18 @@ describe('monitor — unconfigured providers', () => {
     await probeProviders(deps); // still down
     expect(ollamaChanges()).toEqual([]);
 
-    ollama.healthCheck.mockResolvedValue({ status: 'healthy', latencyMs: 8, checkedAt: new Date() });
+    ollama.healthCheck.mockResolvedValue({
+      status: 'healthy',
+      latencyMs: 8,
+      checkedAt: new Date(),
+    });
     await probeProviders(deps); // someone started it
-    ollama.healthCheck.mockResolvedValue({ status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'fetch failed' });
+    ollama.healthCheck.mockResolvedValue({
+      status: 'down',
+      latencyMs: 0,
+      checkedAt: new Date(),
+      detail: 'fetch failed',
+    });
     await probeProviders(deps); // and now it crashed — a real outage
     expect(ollamaChanges()).toEqual(['down→healthy', 'healthy→down']);
   });

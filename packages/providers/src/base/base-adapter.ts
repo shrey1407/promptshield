@@ -31,7 +31,8 @@ export const estimateTokens = (text: string): number => Math.max(1, Math.ceil(te
  */
 const isProviderFault = (err: unknown): boolean => {
   if (err instanceof ProviderTimeoutError || err instanceof ProviderUnavailableError) return true;
-  if (err instanceof ProviderError) return err.status !== undefined ? err.status >= 500 : err.retryable;
+  if (err instanceof ProviderError)
+    return err.status !== undefined ? err.status >= 500 : err.retryable;
   return false;
 };
 
@@ -113,14 +114,23 @@ export abstract class BaseAdapter {
 
   async healthCheck(_ctx: AdapterContext): Promise<HealthProbe> {
     if (this.breaker.isOpen()) {
-      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'circuit breaker open' };
+      return {
+        status: 'down',
+        latencyMs: 0,
+        checkedAt: new Date(),
+        detail: 'circuit breaker open',
+      };
     }
     return { status: 'healthy', latencyMs: 0, checkedAt: new Date() };
   }
 
   /** Best-effort pricing for an unknown model (not in the static catalog). Zero ⇒ cost is reported
    * as unknown rather than a wrong guess. Subclasses may override with a representative default. */
-  protected fallbackPricing: ModelPricing = { inputPer1kMicros: 0, outputPer1kMicros: 0, currency: 'USD' };
+  protected fallbackPricing: ModelPricing = {
+    inputPer1kMicros: 0,
+    outputPer1kMicros: 0,
+    currency: 'USD',
+  };
 
   /** Free by nature (local servers, mock): every model costs $0, and that's a known price. */
   protected freeOfCharge = false;
@@ -221,7 +231,10 @@ export abstract class BaseAdapter {
   }
 
   /** Throw a provider-reported in-stream error (an SSE error event after a 200) as a ProviderError. */
-  protected streamError(detail: { type?: string; code?: unknown; message?: string } | undefined, retryable: boolean): never {
+  protected streamError(
+    detail: { type?: string; code?: unknown; message?: string } | undefined,
+    retryable: boolean,
+  ): never {
     const label = detail?.type ?? (detail?.code != null ? String(detail.code) : 'error');
     throw new ProviderError(
       `${this.name} stream error (${label}): ${(detail?.message ?? 'unknown error').slice(0, 300)}`,

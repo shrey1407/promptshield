@@ -66,7 +66,8 @@ export interface ApiKey {
 }
 
 /** `cancelled`: the client disconnected mid-stream; usage/cost cover only what was generated. */
-export type RequestStatus = 'success' | 'error' | 'cached' | 'blocked' | 'rate_limited' | 'cancelled';
+export type RequestStatus =
+  'success' | 'error' | 'cached' | 'blocked' | 'rate_limited' | 'cancelled';
 
 /** One row per gateway request — the usage log. */
 export interface RequestRecord {

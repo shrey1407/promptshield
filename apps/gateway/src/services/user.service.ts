@@ -37,8 +37,10 @@ export class UserService {
   async create(principal: AuthPrincipal, input: CreateUserInput): Promise<SafeUser> {
     const email = input.email.trim().toLowerCase();
     if (!email.includes('@')) throw new InvalidRequestError('a valid email is required');
-    if (input.password.length < 6) throw new InvalidRequestError('password must be at least 6 characters');
-    if (await this.users.findByEmail(email)) throw new InvalidRequestError(`a user with email '${email}' already exists`);
+    if (input.password.length < 6)
+      throw new InvalidRequestError('password must be at least 6 characters');
+    if (await this.users.findByEmail(email))
+      throw new InvalidRequestError(`a user with email '${email}' already exists`);
 
     const requested = input.role ?? 'member';
     // Cap the new user's role at the creator's — never let them mint someone more privileged.
@@ -63,14 +65,17 @@ export class UserService {
   }
 
   async remove(principal: AuthPrincipal, id: string): Promise<void> {
-    if (id === principal.userId) throw new InvalidRequestError('you cannot delete your own account');
+    if (id === principal.userId)
+      throw new InvalidRequestError('you cannot delete your own account');
     const existing = await this.users.findById(id);
     if (!existing || existing.organizationId !== principal.organizationId) {
       throw new NotFoundError(`user '${id}' not found`);
     }
     // Same cap as create: an admin can't remove the owner.
     if (!roleAllows(principal.role, existing.role)) {
-      throw new ForbiddenError(`a ${principal.role} cannot remove a user with the '${existing.role}' role`);
+      throw new ForbiddenError(
+        `a ${principal.role} cannot remove a user with the '${existing.role}' role`,
+      );
     }
     await this.users.delete(id);
   }

@@ -3,7 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { num, usdFromMicros } from '../lib/format';
-import { GRID, axisProps, cursorFill, tooltipItemStyle, tooltipLabelStyle, tooltipStyle } from '../lib/charts';
+import {
+  GRID,
+  axisProps,
+  cursorFill,
+  tooltipItemStyle,
+  tooltipLabelStyle,
+  tooltipStyle,
+} from '../lib/chart-theme';
 import { Card, PageHeader, QueryState, StateBlock } from '../components/ui';
 
 const GROUPS = [
@@ -81,11 +88,15 @@ export function Cost() {
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-ink">{r.key}</span>
                   <span className="tnum text-ink-2">
-                    {usdFromMicros(r.costMicros)} <span className="text-ink-3">· {num(r.requests)}</span>
+                    {usdFromMicros(r.costMicros)}{' '}
+                    <span className="text-ink-3">· {num(r.requests)}</span>
                   </span>
                 </div>
                 <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-hover">
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${(r.costMicros / maxCost) * 100}%` }} />
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${(r.costMicros / maxCost) * 100}%` }}
+                  />
                 </div>
               </div>
             ))}

@@ -44,7 +44,10 @@ function manualClock(iso: string): Clock & { set(iso: string): void } {
   };
 }
 
-async function service(limitMicros: number, opts: { onExceed?: Budget['onExceed']; clock?: Clock } = {}) {
+async function service(
+  limitMicros: number,
+  opts: { onExceed?: Budget['onExceed']; clock?: Clock } = {},
+) {
   const repo = new InMemoryBudgetRepository();
   await repo.insert(budget(limitMicros, opts.onExceed));
   const spend = new InMemorySpendStore();
@@ -65,13 +68,19 @@ describe('BudgetService (reserve-then-settle)', () => {
 
   it('bounds concurrent overspend past a hard cap', async () => {
     const { svc } = await service(1000);
-    const results = await Promise.allSettled(Array.from({ length: 5 }, () => svc.reserve(principal, 300)));
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () => svc.reserve(principal, 300)),
+    );
     // 3 × 300 = 900 ≤ 1000; the rest are blocked + refunded.
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
   });
 
   it('does nothing when no budget applies', async () => {
-    const svc = new BudgetService(new InMemoryBudgetRepository(), new InMemorySpendStore(), noEvents);
+    const svc = new BudgetService(
+      new InMemoryBudgetRepository(),
+      new InMemorySpendStore(),
+      noEvents,
+    );
     const r = await svc.reserve(principal, 10_000_000);
     expect(r.counters).toEqual([]);
   });
@@ -103,7 +112,9 @@ describe('BudgetService (reserve-then-settle)', () => {
   });
 
   it('closes a reservation at most once (a release after settle is a no-op)', async () => {
-    const { svc, spend } = await service(1_000_000, { clock: manualClock('2026-11-28T12:00:00.000Z') });
+    const { svc, spend } = await service(1_000_000, {
+      clock: manualClock('2026-11-28T12:00:00.000Z'),
+    });
     const reservation = await svc.reserve(principal, 500);
     await svc.settle(reservation, 400);
     await svc.release(reservation);
@@ -112,7 +123,9 @@ describe('BudgetService (reserve-then-settle)', () => {
   });
 
   it('fails closed when a blocking budget applies and the model has no known price', async () => {
-    const { svc, spend } = await service(1_000_000, { clock: manualClock('2026-11-28T12:00:00.000Z') });
+    const { svc, spend } = await service(1_000_000, {
+      clock: manualClock('2026-11-28T12:00:00.000Z'),
+    });
     await expect(
       svc.reserve(principal, 0, { provider: 'openrouter', model: 'some/unpriced-model' }),
     ).rejects.toThrow(BudgetUnenforceableError);
@@ -124,6 +137,8 @@ describe('BudgetService (reserve-then-settle)', () => {
 
   it('lets an unpriced model through warn-only budgets (spend is flagged, not enforced)', async () => {
     const { svc } = await service(1_000_000, { onExceed: 'warn' });
-    await expect(svc.reserve(principal, 0, { provider: 'openrouter', model: 'x' })).resolves.toBeDefined();
+    await expect(
+      svc.reserve(principal, 0, { provider: 'openrouter', model: 'x' }),
+    ).resolves.toBeDefined();
   });
 });

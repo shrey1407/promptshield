@@ -35,7 +35,13 @@ export function NumberField({
   return (
     <label className="block">
       <span className="mb-1 block text-xs text-ink-3">{label}</span>
-      <input type="number" min={min} value={value} onChange={(e) => onChange(Number(e.target.value))} className="field w-full" />
+      <input
+        type="number"
+        min={min}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="field w-full"
+      />
     </label>
   );
 }

@@ -3,7 +3,12 @@ import type { Detection } from '@promptshield/core';
 import { fuseSignals } from './security-fusion';
 
 const TH = { redact: 0.5, block: 0.8 };
-const span = (start: number, end: number, confidence: number, category: Detection['category'] = 'national_id'): Detection => ({
+const span = (
+  start: number,
+  end: number,
+  confidence: number,
+  category: Detection['category'] = 'national_id',
+): Detection => ({
   category,
   severity: 'medium',
   start,
@@ -22,7 +27,14 @@ describe('cross-layer fusion', () => {
   it('two agreeing weak signals on the same span combine past threshold (fewer false negatives)', () => {
     const text = 'value 415207361 here';
     // Two independent 0.3 signals on the same region → noisy-OR = 1 − 0.7·0.7 = 0.51 ≥ 0.5.
-    const r = fuseSignals([text], [[span(6, 15, 0.3), span(6, 15, 0.3)]], false, undefined, 'redact', TH);
+    const r = fuseSignals(
+      [text],
+      [[span(6, 15, 0.3), span(6, 15, 0.3)]],
+      false,
+      undefined,
+      'redact',
+      TH,
+    );
     expect(r.clean).toBe(false);
     expect(r.redactedTexts?.[0]).toContain('[REDACTED:');
   });
@@ -57,7 +69,14 @@ describe('cross-layer fusion', () => {
   });
 
   it('block mode blocks a span finding too, as without fusion', () => {
-    const r = fuseSignals(['key sk-abc'], [[span(4, 10, 0.9, 'api_key')]], false, undefined, 'block', TH);
+    const r = fuseSignals(
+      ['key sk-abc'],
+      [[span(4, 10, 0.9, 'api_key')]],
+      false,
+      undefined,
+      'block',
+      TH,
+    );
     expect(r.decision).toBe('block');
   });
 

@@ -1,5 +1,6 @@
 import { Fragment, type KeyboardEvent, type ReactNode } from 'react';
-import { ACCENT, Sparkline } from '../lib/charts';
+import { ACCENT } from '../lib/chart-theme';
+import { Sparkline } from '../lib/charts';
 import { errorMessage } from '../lib/api';
 import type { RequestStatus } from '../lib/types';
 
@@ -105,8 +106,17 @@ interface QueryLike {
  * gateway outage is never mistaken for "no data"), else a loading or empty line while there's
  * nothing to render. Renders nothing once data is available.
  */
-export function QueryState({ query, isEmpty, empty }: { query: QueryLike; isEmpty: boolean; empty: string }) {
-  if (query.isError) return <StateBlock tone="error" label={`Couldn't load: ${errorMessage(query.error)}`} />;
+export function QueryState({
+  query,
+  isEmpty,
+  empty,
+}: {
+  query: QueryLike;
+  isEmpty: boolean;
+  empty: string;
+}) {
+  if (query.isError)
+    return <StateBlock tone="error" label={`Couldn't load: ${errorMessage(query.error)}`} />;
   if (!isEmpty) return null;
   return <StateBlock label={query.isLoading ? 'Loading…' : empty} />;
 }
@@ -204,8 +214,14 @@ const HEALTH_TONE: Record<string, Tone> = {
 };
 const HEALTH_LABEL: Record<string, string> = { unconfigured: 'not configured' };
 
-export function StatusBadge({ status, kind = 'request' }: { status: string; kind?: 'request' | 'health' }) {
+export function StatusBadge({
+  status,
+  kind = 'request',
+}: {
+  status: string;
+  kind?: 'request' | 'health';
+}) {
   const tone = (kind === 'health' ? HEALTH_TONE : REQUEST_TONE)[status] ?? 'neutral';
-  const label = kind === 'health' ? HEALTH_LABEL[status] ?? status : status;
+  const label = kind === 'health' ? (HEALTH_LABEL[status] ?? status) : status;
   return <Badge tone={tone}>{label}</Badge>;
 }

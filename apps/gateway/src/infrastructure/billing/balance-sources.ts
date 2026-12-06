@@ -13,7 +13,13 @@ abstract class HttpBalanceSource implements BalanceSource {
     return !!this.key;
   }
   async fetch(signal: AbortSignal): Promise<BillingInfo> {
-    if (!this.key) return { provider: this.name, category: this.category, available: false, detail: 'missing credential' };
+    if (!this.key)
+      return {
+        provider: this.name,
+        category: this.category,
+        available: false,
+        detail: 'missing credential',
+      };
     try {
       return await this.query(signal);
     } catch (err) {
@@ -34,7 +40,11 @@ abstract class HttpBalanceSource implements BalanceSource {
     const body = await res.text().catch(() => '');
     let msg = `HTTP ${res.status}`;
     try {
-      const j = JSON.parse(body) as { detail?: { message?: string } | string; error?: { message?: string }; message?: string };
+      const j = JSON.parse(body) as {
+        detail?: { message?: string } | string;
+        error?: { message?: string };
+        message?: string;
+      };
       msg =
         (typeof j.detail === 'object' ? j.detail?.message : undefined) ??
         (typeof j.detail === 'string' ? j.detail : undefined) ??
@@ -58,7 +68,11 @@ export class ElevenLabsSource extends HttpBalanceSource {
       signal,
     });
     if (!res.ok) return this.failFromResponse(res);
-    const d = (await res.json()) as { character_count?: number; character_limit?: number; tier?: string };
+    const d = (await res.json()) as {
+      character_count?: number;
+      character_limit?: number;
+      tier?: string;
+    };
     if (d.character_limit == null) return this.fail('no quota in response');
     const left = Math.max(0, d.character_limit - (d.character_count ?? 0));
     return {
@@ -142,7 +156,10 @@ export class FirecrawlSource extends HttpBalanceSource {
       provider: this.name,
       category: this.category,
       available: true,
-      display: plan != null ? `${remaining.toLocaleString()} / ${plan.toLocaleString()} credits` : `${remaining.toLocaleString()} credits`,
+      display:
+        plan != null
+          ? `${remaining.toLocaleString()} / ${plan.toLocaleString()} credits`
+          : `${remaining.toLocaleString()} credits`,
     };
   }
 }
@@ -152,12 +169,20 @@ export class SerpApiSource extends HttpBalanceSource {
   readonly name = 'serpapi';
   readonly category = 'search';
   protected async query(signal: AbortSignal): Promise<BillingInfo> {
-    const res = await fetch(`https://serpapi.com/account.json?api_key=${encodeURIComponent(this.key!)}`, { signal });
+    const res = await fetch(
+      `https://serpapi.com/account.json?api_key=${encodeURIComponent(this.key!)}`,
+      { signal },
+    );
     if (!res.ok) return this.failFromResponse(res);
     const d = (await res.json()) as { plan_searches_left?: number; total_searches_left?: number };
     const left = d.plan_searches_left ?? d.total_searches_left;
     if (left == null) return this.fail('no searches left in response');
-    return { provider: this.name, category: this.category, available: true, display: `${left.toLocaleString()} searches left` };
+    return {
+      provider: this.name,
+      category: this.category,
+      available: true,
+      display: `${left.toLocaleString()} searches left`,
+    };
   }
 }
 
@@ -171,10 +196,13 @@ export class JinaSource extends HttpBalanceSource {
   readonly name = 'jina';
   readonly category = 'embeddings';
   protected async query(signal: AbortSignal): Promise<BillingInfo> {
-    const res = await fetch(`https://embeddings-dashboard-api.jina.ai/api/v1/api_key/user?api_key=${encodeURIComponent(this.key!)}`, {
-      headers: { authorization: `Bearer ${this.key!}`, accept: 'application/json' },
-      signal,
-    });
+    const res = await fetch(
+      `https://embeddings-dashboard-api.jina.ai/api/v1/api_key/user?api_key=${encodeURIComponent(this.key!)}`,
+      {
+        headers: { authorization: `Bearer ${this.key!}`, accept: 'application/json' },
+        signal,
+      },
+    );
     if (!res.ok) return this.fail(`unofficial endpoint: HTTP ${res.status}`);
     const d = (await res.json()) as {
       wallet?: { total_tokens?: number; used_tokens?: number; remaining_tokens?: number };
@@ -185,13 +213,17 @@ export class JinaSource extends HttpBalanceSource {
     const w = d.wallet ?? d;
     const total = w.total_tokens ?? d.total_tokens;
     const used = w.used_tokens ?? d.used_tokens ?? 0;
-    const remaining = w.remaining_tokens ?? d.remaining_tokens ?? (total != null ? total - used : undefined);
+    const remaining =
+      w.remaining_tokens ?? d.remaining_tokens ?? (total != null ? total - used : undefined);
     if (remaining == null) return this.fail('unofficial endpoint: unrecognized response');
     return {
       provider: this.name,
       category: this.category,
       available: true,
-      display: total != null ? `${remaining.toLocaleString()} / ${total.toLocaleString()} tokens` : `${remaining.toLocaleString()} tokens`,
+      display:
+        total != null
+          ? `${remaining.toLocaleString()} / ${total.toLocaleString()} tokens`
+          : `${remaining.toLocaleString()} tokens`,
       detail: 'unofficial endpoint',
     };
   }

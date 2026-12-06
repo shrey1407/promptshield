@@ -63,7 +63,10 @@ export class BudgetService {
     estimateMicros: number,
     unpriced?: UnpricedTarget,
   ): Promise<BudgetReservation> {
-    const applicable = await this.budgets.findForScope(principal.organizationId, principal.projectId);
+    const applicable = await this.budgets.findForScope(
+      principal.organizationId,
+      principal.projectId,
+    );
 
     const blocking = unpriced ? applicable.find((b) => b.onExceed === 'block') : undefined;
     if (unpriced && blocking) {
@@ -76,7 +79,11 @@ export class BudgetService {
     const now = this.clock.now();
     const counters: ReservedCounter[] = [];
     for (const b of applicable) {
-      const counter = { key: this.key(b, now), ttlSeconds: this.ttl(b.window), micros: estimateMicros };
+      const counter = {
+        key: this.key(b, now),
+        ttlSeconds: this.ttl(b.window),
+        micros: estimateMicros,
+      };
       const total = await this.spend.add(counter.key, counter.micros, counter.ttlSeconds);
       counters.push(counter);
 
@@ -135,7 +142,11 @@ export class BudgetService {
       return before < mark && total >= mark;
     });
   }
-  private async emit(b: Budget, spentMicros: number, name: 'budget.threshold' | 'budget.exceeded'): Promise<void> {
+  private async emit(
+    b: Budget,
+    spentMicros: number,
+    name: 'budget.threshold' | 'budget.exceeded',
+  ): Promise<void> {
     const payload: BudgetEventPayload = {
       organizationId: b.organizationId,
       projectId: b.projectId ?? null,
@@ -146,6 +157,8 @@ export class BudgetService {
       pct: b.limitMicros > 0 ? spentMicros / b.limitMicros : 0,
       currency: b.currency,
     };
-    await this.events.publish(makeEvent(name, b.organizationId, payload, this.clock.now().getTime()));
+    await this.events.publish(
+      makeEvent(name, b.organizationId, payload, this.clock.now().getTime()),
+    );
   }
 }

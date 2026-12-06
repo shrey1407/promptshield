@@ -17,7 +17,10 @@ export class EnvCredentialResolver implements CredentialResolver {
 
     const multi = this.env[`${up}_API_KEYS`];
     if (multi) {
-      const keys = multi.split(',').map((s) => s.trim()).filter(Boolean);
+      const keys = multi
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (keys.length > 0) {
         const i = (this.rotation.get(up) ?? 0) % keys.length;
         this.rotation.set(up, i + 1);

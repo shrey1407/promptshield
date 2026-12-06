@@ -12,7 +12,9 @@ export function authenticate(auth: AuthStrategy) {
     try {
       const token = extractToken(req);
       if (!token) {
-        throw new UnauthorizedError('missing API key: send "Authorization: Bearer <key>" or "x-api-key: <key>"');
+        throw new UnauthorizedError(
+          'missing API key: send "Authorization: Bearer <key>" or "x-api-key: <key>"',
+        );
       }
 
       const principal = await auth.authenticate(token);

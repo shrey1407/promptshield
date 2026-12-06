@@ -4,7 +4,7 @@ import { api, errorMessage, type PolicyPatch } from '../../lib/api';
 import type { EffectivePolicy } from '../../lib/types';
 import { roleAtLeast } from '../../lib/roles';
 import { Card, StateBlock } from '../../components/ui';
-import { useAuth } from '../../components/AuthGate';
+import { useAuth } from '../../components/auth-context';
 import { FieldGroup, NumberField, SelectField, ToggleField } from './PolicyFields';
 import { diffPolicy, isEmptyPatch } from './policyDiff';
 
@@ -47,8 +47,10 @@ export function RuntimePolicyCard() {
   const patch = diffPolicy(policy.data, current);
   const dirty = !isEmptyPatch(patch);
   const set = (p: Partial<EffectivePolicy>) => setDraft({ ...current, ...p });
-  const setCache = (p: Partial<EffectivePolicy['cache']>) => set({ cache: { ...current.cache, ...p } });
-  const setSecurity = (p: Partial<EffectivePolicy['security']>) => set({ security: { ...current.security, ...p } });
+  const setCache = (p: Partial<EffectivePolicy['cache']>) =>
+    set({ cache: { ...current.cache, ...p } });
+  const setSecurity = (p: Partial<EffectivePolicy['security']>) =>
+    set({ security: { ...current.security, ...p } });
 
   return (
     <Card
@@ -56,9 +58,17 @@ export function RuntimePolicyCard() {
       action={
         canEdit ? (
           <div className="flex items-center gap-2">
-            {saved && !dirty && <span role="status" className="text-xs" style={{ color: '#4ade80' }}>Saved · live in ~30s</span>}
+            {saved && !dirty && (
+              <span role="status" className="text-xs" style={{ color: '#4ade80' }}>
+                Saved · live in ~30s
+              </span>
+            )}
             {dirty && (
-              <button onClick={() => setDraft(null)} disabled={save.isPending} className="btn disabled:opacity-50">
+              <button
+                onClick={() => setDraft(null)}
+                disabled={save.isPending}
+                className="btn disabled:opacity-50"
+              >
                 Discard
               </button>
             )}
@@ -77,9 +87,9 @@ export function RuntimePolicyCard() {
       }
     >
       <p className="mb-4 text-sm text-ink-2">
-        Tune limits, caching, and security <strong>without a restart</strong>. Saved as an org-level overlay that
-        overrides the env defaults below — only the fields you change — and applies to all keys within ~30s.
-        (Backends & auth stay env-only.)
+        Tune limits, caching, and security <strong>without a restart</strong>. Saved as an org-level
+        overlay that overrides the env defaults below — only the fields you change — and applies to
+        all keys within ~30s. (Backends & auth stay env-only.)
       </p>
       {/* A disabled fieldset disables every control inside it for read-only roles. */}
       <fieldset disabled={!canEdit} className="min-w-0">
@@ -94,24 +104,43 @@ export function RuntimePolicyCard() {
           </FieldGroup>
 
           <FieldGroup title="Caching">
-            <ToggleField label="Enabled" value={current.cache.enabled} onChange={(v) => setCache({ enabled: v })} />
-            <NumberField label="TTL (seconds)" value={current.cache.ttlSeconds} min={0} onChange={(v) => setCache({ ttlSeconds: v })} />
+            <ToggleField
+              label="Enabled"
+              value={current.cache.enabled}
+              onChange={(v) => setCache({ enabled: v })}
+            />
+            <NumberField
+              label="TTL (seconds)"
+              value={current.cache.ttlSeconds}
+              min={0}
+              onChange={(v) => setCache({ ttlSeconds: v })}
+            />
             <SelectField
               label="Scope"
               value={current.cache.scope}
               options={['global', 'org', 'project']}
               onChange={(v) => setCache({ scope: v as EffectivePolicy['cache']['scope'] })}
             />
-            <ToggleField label="Semantic" value={current.cache.semantic} onChange={(v) => setCache({ semantic: v })} />
+            <ToggleField
+              label="Semantic"
+              value={current.cache.semantic}
+              onChange={(v) => setCache({ semantic: v })}
+            />
           </FieldGroup>
 
           <FieldGroup title="Security">
-            <ToggleField label="Enabled" value={current.security.enabled} onChange={(v) => setSecurity({ enabled: v })} />
+            <ToggleField
+              label="Enabled"
+              value={current.security.enabled}
+              onChange={(v) => setSecurity({ enabled: v })}
+            />
             <SelectField
               label="On violation"
               value={current.security.onViolation}
               options={['log', 'redact', 'block']}
-              onChange={(v) => setSecurity({ onViolation: v as EffectivePolicy['security']['onViolation'] })}
+              onChange={(v) =>
+                setSecurity({ onViolation: v as EffectivePolicy['security']['onViolation'] })
+              }
               hint="Prompt injection is blocked in redact and block modes; log mode only records it."
             />
             <ToggleField
@@ -147,7 +176,11 @@ export function RuntimePolicyCard() {
           </FieldGroup>
         </div>
       </fieldset>
-      {save.isError && <div role="alert" className="mt-3 text-xs text-serious">Couldn't save policy: {errorMessage(save.error)}</div>}
+      {save.isError && (
+        <div role="alert" className="mt-3 text-xs text-serious">
+          Couldn't save policy: {errorMessage(save.error)}
+        </div>
+      )}
     </Card>
   );
 }

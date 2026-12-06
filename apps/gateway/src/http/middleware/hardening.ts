@@ -27,7 +27,9 @@ export function loginRateLimit(limiter: RateLimiter, perIpPerMin = 20, perAccoun
       const body = req.body as { email?: unknown } | undefined;
       const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
       const byIp = await limiter.consume(`login:ip:${req.ip ?? 'unknown'}`, perIpPerMin, 60);
-      const byAccount = email ? await limiter.consume(`login:acct:${email}`, perAccountPerMin, 60) : byIp;
+      const byAccount = email
+        ? await limiter.consume(`login:acct:${email}`, perAccountPerMin, 60)
+        : byIp;
       if (!byIp.allowed || !byAccount.allowed) {
         throw new RateLimitedError(
           'too many login attempts — try again shortly',
@@ -49,7 +51,8 @@ export function apiRateLimit(limiter: RateLimiter, limitPerMin: number) {
       const result = await limiter.consume(`api:${principal.apiKeyId}`, limitPerMin, 60);
       res.setHeader(HEADER_RATELIMIT_LIMIT, String(result.limit));
       res.setHeader(HEADER_RATELIMIT_REMAINING, String(Math.max(0, result.remaining)));
-      if (!result.allowed) throw new RateLimitedError('api rate limit exceeded', result.resetSeconds);
+      if (!result.allowed)
+        throw new RateLimitedError('api rate limit exceeded', result.resetSeconds);
       next();
     } catch (err) {
       next(err);

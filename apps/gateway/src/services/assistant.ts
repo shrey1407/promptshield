@@ -25,12 +25,16 @@ export async function pickAssistant(
   const all = registry
     .list()
     .filter((n) => n !== 'mock' && (allowedProviders === null || allowedProviders.includes(n)));
-  const ordered = [defaultProvider, ...all.filter((n) => n !== defaultProvider)].filter((n) => all.includes(n));
+  const ordered = [defaultProvider, ...all.filter((n) => n !== defaultProvider)].filter((n) =>
+    all.includes(n),
+  );
 
   const resolved = await Promise.all(
     ordered.map(async (provider) => ({
       provider,
-      credential: await credentials.resolve(provider).catch(() => ({ apiKey: undefined, baseUrl: undefined })),
+      credential: await credentials
+        .resolve(provider)
+        .catch(() => ({ apiKey: undefined, baseUrl: undefined })),
     })),
   );
   const keyed = resolved.filter((r) => !!r.credential.apiKey);

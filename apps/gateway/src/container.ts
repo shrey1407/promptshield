@@ -30,7 +30,6 @@ import {
   type SecurityEventRepository,
   type SpendStore,
   type ThresholdRepository,
-  type User,
   type UserRepository,
 } from '@promptshield/core';
 import { InMemoryProviderRegistry, registerBuiltInProviders } from '@promptshield/providers';
@@ -81,7 +80,10 @@ import { InMemoryCacheEntryRepository } from './infrastructure/analytics/in-memo
 import { MongoCacheEntryRepository } from './infrastructure/analytics/mongo-cache-entry-repository';
 import { InMemoryRollupRepository } from './infrastructure/analytics/in-memory-rollup-repository';
 import { MongoRollupRepository } from './infrastructure/analytics/mongo-rollup-repository';
-import { InMemoryDetectorRegistry, registerBuiltInDetectors } from './infrastructure/security/detectors';
+import {
+  InMemoryDetectorRegistry,
+  registerBuiltInDetectors,
+} from './infrastructure/security/detectors';
 import {
   InMemorySecurityEventRepository,
   MongoSecurityEventRepository,
@@ -104,7 +106,10 @@ import {
   LogAlertChannel,
   WebhookAlertChannel,
 } from './infrastructure/alerting/alert-channels';
-import { InMemoryAuditRepository, MongoAuditRepository } from './infrastructure/audit/audit-repositories';
+import {
+  InMemoryAuditRepository,
+  MongoAuditRepository,
+} from './infrastructure/audit/audit-repositories';
 import {
   InMemoryProviderHealthRepository,
   MongoProviderHealthRepository,
@@ -196,7 +201,9 @@ export async function buildContainer(config: Config): Promise<Container> {
   const logger = createLogger(config.LOG_LEVEL);
 
   if (config.ROLE !== 'all' && config.EVENT_BUS !== 'redis') {
-    throw new Error("ROLE split (gateway/worker) requires EVENT_BUS=redis for cross-process events");
+    throw new Error(
+      'ROLE split (gateway/worker) requires EVENT_BUS=redis for cross-process events',
+    );
   }
   const runsWorkers = config.ROLE !== 'gateway';
 
@@ -284,9 +291,12 @@ export async function buildContainer(config: Config): Promise<Container> {
     });
   }
 
-  const cache: CacheStore = config.CACHE === 'redis' ? new RedisCacheStore(redis!, logger) : new InMemoryCacheStore();
-  const rateLimiter: RateLimiter = config.CACHE === 'redis' ? new RedisRateLimiter(redis!) : new InMemoryRateLimiter();
-  const spendStore: SpendStore = config.CACHE === 'redis' ? new RedisSpendStore(redis!) : new InMemorySpendStore();
+  const cache: CacheStore =
+    config.CACHE === 'redis' ? new RedisCacheStore(redis!, logger) : new InMemoryCacheStore();
+  const rateLimiter: RateLimiter =
+    config.CACHE === 'redis' ? new RedisRateLimiter(redis!) : new InMemoryRateLimiter();
+  const spendStore: SpendStore =
+    config.CACHE === 'redis' ? new RedisSpendStore(redis!) : new InMemorySpendStore();
   logger.info({ backend: config.CACHE }, 'cache + rate-limit + spend');
 
   // ── Event bus ────────────────────────────────────────────────────────────
@@ -388,11 +398,17 @@ export async function buildContainer(config: Config): Promise<Container> {
         Math.min(config.PROVIDER_TIMEOUT_MS, 5_000),
       )
     : undefined;
-  if (piiNer) logger.info({ default: config.SECURITY_PII_NER }, 'multilingual NER PII detection wired');
+  if (piiNer)
+    logger.info({ default: config.SECURITY_PII_NER }, 'multilingual NER PII detection wired');
   const secretsScanner = config.SECURITY_SECRETS_URL
-    ? new HttpSecretsScanner(config.SECURITY_SECRETS_URL, config.SECURITY_SECRETS_API_KEY, Math.min(config.PROVIDER_TIMEOUT_MS, 5_000))
+    ? new HttpSecretsScanner(
+        config.SECURITY_SECRETS_URL,
+        config.SECURITY_SECRETS_API_KEY,
+        Math.min(config.PROVIDER_TIMEOUT_MS, 5_000),
+      )
     : undefined;
-  if (secretsScanner) logger.info({ default: config.SECURITY_SECRETS }, 'exhaustive secret scanning wired');
+  if (secretsScanner)
+    logger.info({ default: config.SECURITY_SECRETS }, 'exhaustive secret scanning wired');
   // Adaptive-threshold feedback loop (opt-in) — needs fusion on to have any effect. When the flag is
   // off, thresholdService is undefined and scans use the static fusion thresholds (today's behavior).
   const thresholdService = config.SECURITY_FUSION_ADAPTIVE
@@ -406,7 +422,9 @@ export async function buildContainer(config: Config): Promise<Container> {
   if (thresholdService) {
     logger.info(
       { warmup: config.SECURITY_FUSION_ADAPTIVE_WARMUP, eta: config.SECURITY_FUSION_ADAPTIVE_ETA },
-      config.SECURITY_FUSION ? 'adaptive fusion thresholds wired' : 'adaptive thresholds wired but SECURITY_FUSION is off (no effect until fusion on)',
+      config.SECURITY_FUSION
+        ? 'adaptive fusion thresholds wired'
+        : 'adaptive thresholds wired but SECURITY_FUSION is off (no effect until fusion on)',
     );
   }
   const securityService = new SecurityService(
@@ -414,7 +432,10 @@ export async function buildContainer(config: Config): Promise<Container> {
     injectionClassifier,
     piiNer,
     secretsScanner,
-    { redact: config.SECURITY_FUSION_REDACT_THRESHOLD, block: config.SECURITY_FUSION_BLOCK_THRESHOLD },
+    {
+      redact: config.SECURITY_FUSION_REDACT_THRESHOLD,
+      block: config.SECURITY_FUSION_BLOCK_THRESHOLD,
+    },
     thresholdService,
   );
   const budgetService = new BudgetService(repos.budgets, spendStore, events);
@@ -487,7 +508,10 @@ export async function buildContainer(config: Config): Promise<Container> {
         ? apiKeyStrategy // API keys ONLY — no session tokens accepted anywhere
         : new CompositeAuthStrategy([apiKeyStrategy, jwtStrategy]); // 'both'
   const authService = new AuthService(repos.users, jwtSecret, config.SESSION_TTL_HOURS * 3600);
-  logger.info({ auth: config.AUTH_STRATEGY, routing: config.DEFAULT_ROUTING_STRATEGY }, 'auth + routing');
+  logger.info(
+    { auth: config.AUTH_STRATEGY, routing: config.DEFAULT_ROUTING_STRATEGY },
+    'auth + routing',
+  );
 
   const chatService = new ChatService({
     registry,

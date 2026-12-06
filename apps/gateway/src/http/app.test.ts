@@ -6,7 +6,12 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type AlertInput, type AuthPrincipal, type Role, SYSTEM_ORGANIZATION_ID } from '@promptshield/core';
+import {
+  type AlertInput,
+  type AuthPrincipal,
+  type Role,
+  SYSTEM_ORGANIZATION_ID,
+} from '@promptshield/core';
 import { ensureAdminUser } from '../bootstrap';
 import { loadConfig } from '../config';
 import { buildContainer, type Container } from '../container';
@@ -61,7 +66,11 @@ async function keyWith(role: Role, opts: { allowedProviders?: string[]; userId?:
   return { id: apiKey.id, token: secret };
 }
 
-async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string } = {}) {
+async function call(
+  method: string,
+  path: string,
+  opts: { token?: string; body?: unknown; raw?: string } = {},
+) {
   const headers: Record<string, string> = {};
   if (opts.token) headers.authorization = `Bearer ${opts.token}`;
   const body = opts.raw ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body));
@@ -97,7 +106,9 @@ describe('request bodies the JSON parser rejects', () => {
   });
 
   it('answers an oversize body with 413', async () => {
-    const res = await call('POST', '/v1/chat', { raw: JSON.stringify({ pad: 'x'.repeat(3 * 1024 * 1024) }) });
+    const res = await call('POST', '/v1/chat', {
+      raw: JSON.stringify({ pad: 'x'.repeat(3 * 1024 * 1024) }),
+    });
     expect(res.status).toBe(413);
     expect(res.body.error).toMatchObject({ type: 'payload_too_large', code: 'PAYLOAD_TOO_LARGE' });
   });
@@ -111,7 +122,9 @@ describe('alerts', () => {
 
     const res = await call('GET', '/api/alerts', { token: (await keyWith('viewer')).token });
     expect(res.status).toBe(200);
-    const orgs = new Set((res.body as Array<{ organizationId: string }>).map((a) => a.organizationId));
+    const orgs = new Set(
+      (res.body as Array<{ organizationId: string }>).map((a) => a.organizationId),
+    );
     expect([...orgs].sort()).toEqual(['org_dev', SYSTEM_ORGANIZATION_ID]);
   });
 
@@ -119,36 +132,69 @@ describe('alerts', () => {
     const member = (await keyWith('member')).token;
     const admin = (await keyWith('admin')).token;
     const { alert: theirs } = await c.repos.alerts.record(alert('org_other', 'theirs'), 300);
-    const { alert: global } = await c.repos.alerts.record(alert(SYSTEM_ORGANIZATION_ID, 'low-credits:x'), 300);
+    const { alert: global } = await c.repos.alerts.record(
+      alert(SYSTEM_ORGANIZATION_ID, 'low-credits:x'),
+      300,
+    );
 
-    expect((await call('PATCH', `/api/alerts/${theirs.id}`, { token: admin, body: { status: 'resolved' } })).status).toBe(404);
+    expect(
+      (
+        await call('PATCH', `/api/alerts/${theirs.id}`, {
+          token: admin,
+          body: { status: 'resolved' },
+        })
+      ).status,
+    ).toBe(404);
     // A gateway-wide alert is shared by every tenant: a member of one org can't silence it for all.
-    expect((await call('PATCH', `/api/alerts/${global.id}`, { token: member, body: { status: 'acknowledged' } })).status).toBe(404);
-    const acked = await call('PATCH', `/api/alerts/${global.id}`, { token: admin, body: { status: 'acknowledged' } });
+    expect(
+      (
+        await call('PATCH', `/api/alerts/${global.id}`, {
+          token: member,
+          body: { status: 'acknowledged' },
+        })
+      ).status,
+    ).toBe(404);
+    const acked = await call('PATCH', `/api/alerts/${global.id}`, {
+      token: admin,
+      body: { status: 'acknowledged' },
+    });
     expect(acked.status).toBe(200);
     expect(acked.body.status).toBe('acknowledged');
   });
 });
 
 describe('dashboard sessions follow the live user record', () => {
-  const login = (email: string, password: string) => call('POST', '/api/auth/login', { body: { email, password } });
+  const login = (email: string, password: string) =>
+    call('POST', '/api/auth/login', { body: { email, password } });
 
   it("rejects a deleted user's session before it expires", async () => {
-    await c.userService.create(OWNER, { email: 'leaver@test.local', password: 'leaver-password', role: 'member' });
+    await c.userService.create(OWNER, {
+      email: 'leaver@test.local',
+      password: 'leaver-password',
+      role: 'member',
+    });
     const session = await login('leaver@test.local', 'leaver-password');
     expect(session.status).toBe(200);
 
     const owner = await keyWith('owner');
-    expect((await call('DELETE', `/api/users/${session.body.user.id}`, { token: owner.token })).status).toBe(200);
+    expect(
+      (await call('DELETE', `/api/users/${session.body.user.id}`, { token: owner.token })).status,
+    ).toBe(200);
     expect((await call('GET', '/api/auth/me', { token: session.body.token })).status).toBe(401);
   });
 
   it("applies the user's current role, not the one the session was issued with", async () => {
-    await c.userService.create(OWNER, { email: 'demoted@test.local', password: 'demoted-password', role: 'admin' });
+    await c.userService.create(OWNER, {
+      email: 'demoted@test.local',
+      password: 'demoted-password',
+      role: 'admin',
+    });
     const session = await login('demoted@test.local', 'demoted-password');
     await c.repos.users.update(session.body.user.id, { role: 'viewer' });
 
-    expect((await call('GET', '/api/auth/me', { token: session.body.token })).body.role).toBe('viewer');
+    expect((await call('GET', '/api/auth/me', { token: session.body.token })).body.role).toBe(
+      'viewer',
+    );
     expect((await call('GET', '/api/keys', { token: session.body.token })).status).toBe(403);
   });
 });
@@ -166,7 +212,9 @@ describe('rank checks', () => {
     const removeOwner = await call('DELETE', `/api/users/${OWNER.userId}`, { token: admin.token });
     expect(removeOwner.status).toBe(403);
     expect(removeOwner.body.error.code).toBe('FORBIDDEN');
-    expect((await call('DELETE', `/api/keys/${ownerKey.id}`, { token: admin.token })).status).toBe(403);
+    expect((await call('DELETE', `/api/keys/${ownerKey.id}`, { token: admin.token })).status).toBe(
+      403,
+    );
     expect((await call('GET', '/api/auth/me', { token: ownerKey.token })).status).toBe(200);
   });
 });
@@ -190,7 +238,8 @@ describe('security feedback', () => {
       createdAt: new Date(),
     });
     const { token } = await keyWith('member');
-    const label = () => call('POST', '/api/security/events/sev_http_1/feedback', { token, body: { label: 'fp' } });
+    const label = () =>
+      call('POST', '/api/security/events/sev_http_1/feedback', { token, body: { label: 'fp' } });
 
     expect((await label()).status).toBe(200);
     const replay = await label();
@@ -205,13 +254,19 @@ describe('security feedback', () => {
 describe('explain + compare + eval guards', () => {
   it('requires member+ for /api/logs/explain', async () => {
     const { token } = await keyWith('viewer');
-    const res = await call('POST', '/api/logs/explain', { token, body: { error: { type: 'provider_error' } } });
+    const res = await call('POST', '/api/logs/explain', {
+      token,
+      body: { error: { type: 'provider_error' } },
+    });
     expect(res.status).toBe(403);
   });
 
   it('caps the error text an explain request can forward to a model', async () => {
     const { token } = await keyWith('member');
-    const res = await call('POST', '/api/logs/explain', { token, body: { error: { message: 'x'.repeat(4_001) } } });
+    const res = await call('POST', '/api/logs/explain', {
+      token,
+      body: { error: { message: 'x'.repeat(4_001) } },
+    });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toContain('error.message');
   });
@@ -221,14 +276,28 @@ describe('explain + compare + eval guards', () => {
     const messages = [{ role: 'user', content: 'hello' }];
     const denied = await call('POST', '/api/compare', {
       token: member.token,
-      body: { messages, targets: [{ provider: 'mock', model: 'mock-1' }, { provider: 'openai', model: 'gpt-4o-mini' }] },
+      body: {
+        messages,
+        targets: [
+          { provider: 'mock', model: 'mock-1' },
+          { provider: 'openai', model: 'gpt-4o-mini' },
+        ],
+      },
     });
     expect(denied.status).toBe(403);
     expect(denied.body.error.message).toContain('openai');
 
     const allowed = await call('POST', '/api/compare', {
       token: member.token,
-      body: { messages, targets: [{ provider: 'mock', model: 'mock-1' }, { provider: 'mock', model: 'mock-1' }], samples: 1, summarize: false },
+      body: {
+        messages,
+        targets: [
+          { provider: 'mock', model: 'mock-1' },
+          { provider: 'mock', model: 'mock-1' },
+        ],
+        samples: 1,
+        summarize: false,
+      },
     });
     expect(allowed.status).toBe(200);
 

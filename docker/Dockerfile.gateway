@@ -1,6 +1,6 @@
 # PromptShield gateway (and worker — same image, ROLE env selects behavior).
 # Build context is the repo root: docker build -f docker/Dockerfile.gateway .
-FROM node:20-alpine AS base
+FROM node:24-alpine
 RUN corepack enable
 WORKDIR /app
 
@@ -16,9 +16,13 @@ ENV PORT=8080
 ENV ROLE=all
 EXPOSE 8080
 
+# Run unprivileged: the image's built-in `node` user only needs to read /app (tsx caches in /tmp).
+USER node
+
 # Basic container healthcheck against the liveness endpoint.
 HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8080/health || exit 1
 
-# ROLE=gateway (http only) / ROLE=worker (no http) / ROLE=all (default) via env.
-CMD ["pnpm", "start"]
+# ROLE=gateway (http only) / ROLE=worker (no http) / ROLE=all (default) via env. tsx is started
+# directly, so no package manager is needed (or downloaded) at runtime.
+CMD ["./node_modules/.bin/tsx", "apps/gateway/src/main.ts"]

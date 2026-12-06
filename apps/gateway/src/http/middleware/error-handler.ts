@@ -16,22 +16,37 @@ function bodyParserError(err: unknown): ErrorBody | null {
   const e = err as { type?: unknown; status?: unknown; expose?: unknown; limit?: unknown } | null;
   if (typeof e?.type !== 'string') return null;
   if (e.type === 'entity.parse.failed') {
-    return { status: 400, type: 'invalid_request', code: 'INVALID_REQUEST', message: 'request body is not valid JSON' };
+    return {
+      status: 400,
+      type: 'invalid_request',
+      code: 'INVALID_REQUEST',
+      message: 'request body is not valid JSON',
+    };
   }
   if (e.type === 'entity.too.large') {
     const limit = typeof e.limit === 'number' ? ` (limit ${e.limit} bytes)` : '';
-    return { status: 413, type: 'payload_too_large', code: 'PAYLOAD_TOO_LARGE', message: `request body is too large${limit}` };
+    return {
+      status: 413,
+      type: 'payload_too_large',
+      code: 'PAYLOAD_TOO_LARGE',
+      message: `request body is too large${limit}`,
+    };
   }
   // Any other http-errors client error from the parser (unsupported charset, aborted upload, …).
   if (e.expose === true && typeof e.status === 'number' && e.status >= 400 && e.status < 500) {
-    return { status: e.status, type: 'invalid_request', code: 'INVALID_REQUEST', message: 'request body could not be read' };
+    return {
+      status: e.status,
+      type: 'invalid_request',
+      code: 'INVALID_REQUEST',
+      message: 'request body could not be read',
+    };
   }
   return null;
 }
 
 /** Outermost wrapper: turn any thrown error into the standard envelope + correct status. */
 export function errorHandler(logger: Logger) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // Express recognises an error handler by its 4 parameters, so `_next` must stay.
   return (err: unknown, _req: Request, res: Response, _next: NextFunction): void => {
     const correlationId = (res.locals.correlationId as string) ?? null;
 
@@ -68,7 +83,12 @@ export function errorHandler(logger: Logger) {
 export function notFoundHandler() {
   return (_req: Request, res: Response): void => {
     res.status(404).json({
-      error: { type: 'not_found', message: 'route not found', code: 'NOT_FOUND', correlationId: res.locals.correlationId ?? null },
+      error: {
+        type: 'not_found',
+        message: 'route not found',
+        code: 'NOT_FOUND',
+        correlationId: res.locals.correlationId ?? null,
+      },
     });
   };
 }

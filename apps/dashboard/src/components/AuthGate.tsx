@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   clearSession,
@@ -6,22 +6,9 @@ import {
   setSession,
   setUnauthorizedHandler,
   type Session,
-  type SessionUser,
 } from '../lib/auth';
 import { Login } from '../pages/Login';
-
-interface AuthCtx {
-  user: SessionUser;
-  logout: () => void;
-}
-const Ctx = createContext<AuthCtx | null>(null);
-
-/** Access the logged-in user + logout. Only valid inside AuthGate's authed subtree. */
-export function useAuth(): AuthCtx {
-  const v = useContext(Ctx);
-  if (!v) throw new Error('useAuth outside AuthGate');
-  return v;
-}
+import { AuthContext } from './auth-context';
 
 /** Gates the whole app on a valid session. No session → login screen. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -53,5 +40,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setSessionState(null);
   };
 
-  return <Ctx.Provider value={{ user: session.user, logout }}>{children}</Ctx.Provider>;
+  return (
+    <AuthContext.Provider value={{ user: session.user, logout }}>{children}</AuthContext.Provider>
+  );
 }

@@ -81,7 +81,12 @@ export function governanceController(deps: GovernanceDeps) {
         updatedAt: now,
       };
       await deps.budgets.insert(budget);
-      await deps.auditService.record(principal(res), 'budget.created', { type: 'budget', id: budget.id }, { after: budget });
+      await deps.auditService.record(
+        principal(res),
+        'budget.created',
+        { type: 'budget', id: budget.id },
+        { after: budget },
+      );
       return budget;
     }),
 
@@ -93,11 +98,23 @@ export function governanceController(deps: GovernanceDeps) {
       // Scoped to alerts this org can see, so ids from other tenants 404. Gateway-wide alerts are
       // shared by every tenant: only admins may acknowledge/resolve them.
       const canManageGlobal = roleAllows(principal(res).role, 'admin');
-      const alert = await deps.alerts.setStatus(org(res), req.params.id!, parsed.data.status as AlertStatus, canManageGlobal);
+      const alert = await deps.alerts.setStatus(
+        org(res),
+        req.params.id!,
+        parsed.data.status as AlertStatus,
+        canManageGlobal,
+      );
       if (!alert) {
-        throw new NotFoundError(canManageGlobal ? 'alert not found' : 'alert not found (gateway-wide alerts need an admin)');
+        throw new NotFoundError(
+          canManageGlobal
+            ? 'alert not found'
+            : 'alert not found (gateway-wide alerts need an admin)',
+        );
       }
-      await deps.auditService.record(principal(res), `alert.${parsed.data.status}`, { type: 'alert', id: alert.id });
+      await deps.auditService.record(principal(res), `alert.${parsed.data.status}`, {
+        type: 'alert',
+        id: alert.id,
+      });
       return alert;
     }),
 
@@ -110,19 +127,28 @@ export function governanceController(deps: GovernanceDeps) {
     // (org, category) redact threshold. No-op-safe when the flag is off.
     submitSecurityFeedback: wrap(async (req, res) => {
       if (!deps.thresholdService) {
-        throw new InvalidRequestError('adaptive thresholds are disabled (set SECURITY_FUSION_ADAPTIVE=true)');
+        throw new InvalidRequestError(
+          'adaptive thresholds are disabled (set SECURITY_FUSION_ADAPTIVE=true)',
+        );
       }
       const parsed = feedbackSchema.safeParse(req.body);
       if (!parsed.success) throw new InvalidRequestError('label must be "tp" or "fp"');
       const ev = await deps.securityEvents.findById(org(res), req.params.id!);
       if (!ev) throw new NotFoundError('security event not found');
-      const category = (ev.topCategory ?? ev.categories[0]?.category) as SecurityCategory | undefined;
+      const category = (ev.topCategory ?? ev.categories[0]?.category) as
+        SecurityCategory | undefined;
       if (ev.fusedScore == null || !category) {
-        throw new InvalidRequestError('this event has no fused score to learn from (only cross-layer fusion events do)');
+        throw new InvalidRequestError(
+          'this event has no fused score to learn from (only cross-layer fusion events do)',
+        );
       }
       // One vote per (event, user), claimed atomically before the threshold moves — otherwise one
       // caller could replay a label and drag the org's threshold wherever they like.
-      const vote = { userId: principal(res).userId, label: parsed.data.label, createdAt: new Date() };
+      const vote = {
+        userId: principal(res).userId,
+        label: parsed.data.label,
+        createdAt: new Date(),
+      };
       if (!(await deps.securityEvents.addFeedback(org(res), ev.id, vote))) {
         throw new ConflictError('you have already labelled this event', 'ALREADY_LABELLED');
       }
@@ -143,7 +169,9 @@ export function governanceController(deps: GovernanceDeps) {
     }),
 
     listThresholds: wrap((_req, res) =>
-      deps.thresholdService ? deps.thresholdService.view(org(res), deps.fusionRedactDefault) : Promise.resolve([]),
+      deps.thresholdService
+        ? deps.thresholdService.view(org(res), deps.fusionRedactDefault)
+        : Promise.resolve([]),
     ),
 
     resetThreshold: wrap(async (req, res) => {

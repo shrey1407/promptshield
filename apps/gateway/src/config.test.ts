@@ -30,18 +30,25 @@ describe('JWT_SECRET validation', () => {
 describe('dashboard admin password', () => {
   it('defaults to the dev password outside production', () => {
     expect(loadConfig({}).DASHBOARD_ADMIN_PASSWORD).toBe(DEFAULT_ADMIN_PASSWORD);
-    expect(loadConfig({ DASHBOARD_ADMIN_PASSWORD: '' }).DASHBOARD_ADMIN_PASSWORD).toBe(DEFAULT_ADMIN_PASSWORD);
+    expect(loadConfig({ DASHBOARD_ADMIN_PASSWORD: '' }).DASHBOARD_ADMIN_PASSWORD).toBe(
+      DEFAULT_ADMIN_PASSWORD,
+    );
   });
 
   it.each([{}, { DASHBOARD_ADMIN_PASSWORD: 'admin' }, { DASHBOARD_ADMIN_PASSWORD: 'short' }])(
     'refuses a default or weak password when NODE_ENV=production: %o',
     (env) => {
-      expect(() => loadConfig({ NODE_ENV: 'production', ...env })).toThrow(/DASHBOARD_ADMIN_PASSWORD/);
+      expect(() => loadConfig({ NODE_ENV: 'production', ...env })).toThrow(
+        /DASHBOARD_ADMIN_PASSWORD/,
+      );
     },
   );
 
   it('accepts a real password in production', () => {
-    const c = loadConfig({ NODE_ENV: 'production', DASHBOARD_ADMIN_PASSWORD: 'correct horse battery' });
+    const c = loadConfig({
+      NODE_ENV: 'production',
+      DASHBOARD_ADMIN_PASSWORD: 'correct horse battery',
+    });
     expect(c.DASHBOARD_ADMIN_PASSWORD).toBe('correct horse battery');
   });
 

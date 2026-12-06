@@ -92,7 +92,10 @@ export class RedisStreamsEventBus implements EventBus {
             await this.claimStale();
           } catch (err) {
             if (!this.running) break;
-            this.logger.error({ err }, 'redis-streams stale-entry sweep failed; continuing with new entries');
+            this.logger.error(
+              { err },
+              'redis-streams stale-entry sweep failed; continuing with new entries',
+            );
           }
         }
         const res = (await this.consumer!.call(
@@ -166,7 +169,16 @@ export class RedisStreamsEventBus implements EventBus {
 
   private async deadLetter(id: string, payload: string | null, reason: string): Promise<void> {
     try {
-      await this.pub.xadd(DEAD_LETTER_STREAM, '*', 'data', payload ?? '', 'reason', reason, 'origId', id);
+      await this.pub.xadd(
+        DEAD_LETTER_STREAM,
+        '*',
+        'data',
+        payload ?? '',
+        'reason',
+        reason,
+        'origId',
+        id,
+      );
       await this.consumer!.xack(EVENT_STREAM, CONSUMER_GROUP, id);
     } catch (err) {
       this.logger.error({ err, id }, 'dead-letter failed');

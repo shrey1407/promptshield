@@ -68,7 +68,9 @@ export class SettingsService {
     await this.repo.upsertOrgPolicy(merged);
     // Bust the caller's resolved-policy cache so they see the change immediately; other
     // scopes refresh within the resolution TTL.
-    await this.cache.delete(`policy:${principal.organizationId}:${principal.projectId}`).catch(() => undefined);
+    await this.cache
+      .delete(`policy:${principal.organizationId}:${principal.projectId}`)
+      .catch(() => undefined);
     return this.policyService.resolve(principal);
   }
 }
@@ -76,5 +78,7 @@ export class SettingsService {
 /** Drop undefined keys so a partial patch never overwrites a set value with undefined. */
 function clean<T extends object | undefined>(obj: T): Partial<NonNullable<T>> {
   if (!obj) return {};
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<NonNullable<T>>;
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<
+    NonNullable<T>
+  >;
 }

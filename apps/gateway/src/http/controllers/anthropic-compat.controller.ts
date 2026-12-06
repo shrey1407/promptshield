@@ -95,12 +95,18 @@ function toNormalized(dto: AnthropicDto, provider: string, model: string): Norma
   };
 }
 
-export function anthropicMessagesController(chat: ChatService, registry: ProviderRegistry, defaultProvider: string) {
+export function anthropicMessagesController(
+  chat: ChatService,
+  registry: ProviderRegistry,
+  defaultProvider: string,
+) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const parsed = anthropicSchema.safeParse(req.body);
       if (!parsed.success) {
-        throw new InvalidRequestError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+        throw new InvalidRequestError(
+          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        );
       }
       const dto = parsed.data;
       const principal = res.locals.principal as AuthPrincipal;
@@ -138,7 +144,10 @@ export function anthropicMessagesController(chat: ChatService, registry: Provide
         content: [{ type: 'text', text: result.response.message.content }],
         stop_reason: mapStop(result.response.finishReason),
         stop_sequence: null,
-        usage: { input_tokens: result.usage.promptTokens, output_tokens: result.usage.completionTokens },
+        usage: {
+          input_tokens: result.usage.promptTokens,
+          output_tokens: result.usage.completionTokens,
+        },
         promptshield: {
           provider: ctx.request.provider,
           cache_hit: result.cacheHit,
@@ -153,8 +162,14 @@ export function anthropicMessagesController(chat: ChatService, registry: Provide
 }
 
 /** Pre-first-token failures reject from openChatStream (→ the caller's next(err), real status). */
-async function streamMessage(chat: ChatService, ctx: RequestContext, res: Response, id: string): Promise<void> {
-  const event = (name: string, data: unknown) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+async function streamMessage(
+  chat: ChatService,
+  ctx: RequestContext,
+  res: Response,
+  id: string,
+): Promise<void> {
+  const event = (name: string, data: unknown) =>
+    res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
 
   const stream = await openChatStream(chat, ctx, res);
   startSse(res);
@@ -172,7 +187,11 @@ async function streamMessage(chat: ChatService, ctx: RequestContext, res: Respon
         usage: { input_tokens: 0, output_tokens: 0 },
       },
     });
-    event('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    event('content_block_start', {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'text', text: '' },
+    });
 
     let usage: TokenUsage | undefined;
     let finish: FinishReason | undefined;

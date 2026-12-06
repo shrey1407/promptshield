@@ -56,7 +56,11 @@ export function Security() {
       {adaptive && <ThresholdsPanel items={thresholds.data ?? []} />}
 
       <Card>
-        <QueryState query={events} isEmpty={rows.length === 0} empty="No security events — clean traffic." />
+        <QueryState
+          query={events}
+          isEmpty={rows.length === 0}
+          empty="No security events — clean traffic."
+        />
         {rows.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -90,11 +94,21 @@ export function Security() {
                       }
                     >
                       <td className="whitespace-nowrap py-2.5">{shortDate(e.createdAt)}</td>
-                      <td className="py-2.5"><Badge tone={ACTION_TONE[e.action] ?? 'neutral'}>{e.action}</Badge></td>
-                      <td className="py-2.5"><Badge tone={SEV_TONE[e.severity] ?? 'neutral'} dot={false}>{e.severity}</Badge></td>
-                      <td className="py-2.5 text-ink">{e.categories.map((c) => c.category).join(', ')}</td>
+                      <td className="py-2.5">
+                        <Badge tone={ACTION_TONE[e.action] ?? 'neutral'}>{e.action}</Badge>
+                      </td>
+                      <td className="py-2.5">
+                        <Badge tone={SEV_TONE[e.severity] ?? 'neutral'} dot={false}>
+                          {e.severity}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 text-ink">
+                        {e.categories.map((c) => c.category).join(', ')}
+                      </td>
                       <td className="py-2.5">{e.provider}</td>
-                      <td className="py-2.5 font-mono text-xs text-ink-3">{e.correlationId.slice(0, 14)}…</td>
+                      <td className="py-2.5 font-mono text-xs text-ink-3">
+                        {e.correlationId.slice(0, 14)}…
+                      </td>
                     </ExpandableRow>
                   );
                 })}
@@ -119,16 +133,19 @@ function ThresholdsPanel({ items }: { items: LearnedThresholdItem[] }) {
     <Card className="mb-4">
       <div className="mb-1 flex items-center gap-2">
         <h3 className="text-sm font-semibold text-ink">Adaptive redact thresholds</h3>
-        <Badge tone="info" dot={false}>learning</Badge>
+        <Badge tone="info" dot={false}>
+          learning
+        </Badge>
       </div>
       <p className="mb-3 text-xs text-ink-3">
         Learned per category from your ✅ / ❌ labels below. A ❌ false-positive raises the bar
-        (redact less); a barely-caught ✅ lowers it (stay sensitive). High-risk categories are capped
-        so they can never be tuned to ignore a real secret.
+        (redact less); a barely-caught ✅ lowers it (stay sensitive). High-risk categories are
+        capped so they can never be tuned to ignore a real secret.
       </p>
       {items.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-ink-3">
-          No feedback yet — label events below to tune thresholds. Until then the static default applies.
+          No feedback yet — label events below to tune thresholds. Until then the static default
+          applies.
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -185,19 +202,35 @@ function SecurityDetail({
     <div className="rounded-lg border border-line bg-surface p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {e.categories.map((c) => (
-          <Badge key={c.category} tone={c.category === 'prompt_injection' ? 'critical' : 'warning'} dot={false}>
-            {c.category}{c.count > 1 ? ` ×${c.count}` : ''}
+          <Badge
+            key={c.category}
+            tone={c.category === 'prompt_injection' ? 'critical' : 'warning'}
+            dot={false}
+          >
+            {c.category}
+            {c.count > 1 ? ` ×${c.count}` : ''}
           </Badge>
         ))}
         <span className="ml-auto font-mono text-[11px] text-ink-3">{e.correlationId}</span>
       </div>
 
-      <div className="mb-1.5 text-[10px] uppercase tracking-wide text-ink-3">Offending prompt (secrets & PII masked)</div>
+      <div className="mb-1.5 text-[10px] uppercase tracking-wide text-ink-3">
+        Offending prompt (secrets & PII masked)
+      </div>
       {e.sample ? (
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-[13px] leading-relaxed text-ink" style={{ borderColor: 'rgba(208,59,59,0.3)', background: 'rgba(208,59,59,0.05)' }}>{e.sample}</pre>
+        <pre
+          className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-[13px] leading-relaxed text-ink"
+          style={{ borderColor: 'rgba(208,59,59,0.3)', background: 'rgba(208,59,59,0.05)' }}
+        >
+          {e.sample}
+        </pre>
       ) : (
         <div className="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-ink-3">
-          Sample not captured. Ensure <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">SECURITY_STORE_SAMPLE=true</code> on the gateway.
+          Sample not captured. Ensure{' '}
+          <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">
+            SECURITY_STORE_SAMPLE=true
+          </code>{' '}
+          on the gateway.
         </div>
       )}
 
@@ -226,7 +259,10 @@ function SecurityDetail({
             </>
           )}
           {note && (
-            <span role={note.tone === 'error' ? 'alert' : 'status'} className={`text-[11px] ${NOTE_CLASS[note.tone]}`}>
+            <span
+              role={note.tone === 'error' ? 'alert' : 'status'}
+              className={`text-[11px] ${NOTE_CLASS[note.tone]}`}
+            >
               {note.text}
             </span>
           )}

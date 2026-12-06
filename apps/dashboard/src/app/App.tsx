@@ -6,7 +6,10 @@ import { Layout } from '../components/Layout';
  * Lazy-load a page's named export so each route ships as its own chunk — Recharts, for one,
  * only loads with the pages that draw charts. Layout renders the Suspense fallback.
  */
-function lazyPage<K extends string, M extends Record<K, ComponentType>>(load: () => Promise<M>, name: K) {
+function lazyPage<K extends string, M extends Record<K, ComponentType>>(
+  load: () => Promise<M>,
+  name: K,
+) {
   return lazy(() => load().then((module) => ({ default: module[name] })));
 }
 

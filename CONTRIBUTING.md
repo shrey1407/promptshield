@@ -6,8 +6,9 @@ detector, a routing strategy — are additive and don't touch the core. Start wi
 
 ## Setup
 
-Prerequisites: **Node 20+** (20.12+ to use a `.env` file — the gateway loads it with Node's built-in
-loader), **pnpm 9**, and optionally **Docker** (MongoDB/Redis and the security sidecars).
+Prerequisites: **Node 22+** (CI tests 22, 24 and 26; `.nvmrc` pins 24), **pnpm 9** (`corepack enable`
+picks the exact version from `package.json`), and optionally **Docker** (MongoDB/Redis and the
+security sidecars).
 
 ```bash
 git clone https://github.com/shrey1407/promptshield.git
@@ -33,7 +34,8 @@ variable is in [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md)). For Mongo + Redis:
 | `pnpm seed` | Seed the dev org/project/user/key into the configured store. |
 | `pnpm typecheck` | `tsc --noEmit` over `packages/*`, `apps/gateway`, and `scripts`. |
 | `pnpm test` / `pnpm test:watch` | Vitest, once / in watch mode. |
-| `pnpm format` | Prettier over the **whole** repo — see [Style](#style). |
+| `pnpm lint` | ESLint (TypeScript rules everywhere, React hooks/refresh rules in the dashboard). |
+| `pnpm format` / `pnpm format:check` | Prettier over code and JSON (Markdown is hand-formatted) — write / check. |
 | `pnpm --filter @promptshield/dashboard <dev\|build\|preview\|typecheck>` | Dashboard dev server, production build (type-checks first), preview, type-check. |
 
 ## Repository layout
@@ -126,14 +128,16 @@ registry.register(new RegexDetector('national_id', /\b\d{3}-\d{4}-\d{4}\b/, 'hig
 
 ## What CI checks
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes and PRs to `main`:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes and PRs to `main`, on Node 22,
+24 and 26:
 
 1. `pnpm install --frozen-lockfile` (commit `pnpm-lock.yaml` when dependencies change),
-2. `pnpm typecheck`,
-3. `pnpm test`,
-4. `pnpm --filter @promptshield/dashboard build` (type-check + production build).
+2. `pnpm lint` and `pnpm format:check` (once, on Node 24),
+3. `pnpm typecheck`,
+4. `pnpm test`,
+5. `pnpm --filter @promptshield/dashboard build` (type-check + production build).
 
-There's no lint or format gate yet. Tagging `v*` also runs
+Tagging `v*` also runs
 [`docker-publish.yml`](.github/workflows/docker-publish.yml), which publishes the gateway and dashboard
 images to GHCR.
 
@@ -144,9 +148,9 @@ images to GHCR.
 - Money is integer **micro-units** end to end; convert only for display.
 - Side effects (usage, alerts, audit) go through the event bus, not the request path.
 - No secrets in code, tests, fixtures or logs.
-- Prettier config lives in `.prettierrc`. Not every file conforms yet, so format only the files you
-  change (`pnpm exec prettier --write <files>`) rather than running `pnpm format`, which rewrites the
-  whole repo.
+- Formatting is Prettier's job (`.prettierrc`): run `pnpm format` before committing — CI fails on
+  unformatted code. Lint with `pnpm lint`; fix findings rather than disabling rules, and when a
+  disable is genuinely needed, add a `-- reason`.
 
 ## Changing a port (`packages/core`)
 

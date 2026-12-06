@@ -37,7 +37,8 @@ export function isAnnouncedChange(
   // healthy isn't news. But one that comes up down/degraded (bad key, provider outage) is.
   if (from === to || to === 'unconfigured') return false;
   if (from === 'unconfigured' && to === 'healthy') return false;
-  if (to === 'down' && KEYLESS_PROVIDERS.has(provider)) return from === 'healthy' || from === 'degraded';
+  if (to === 'down' && KEYLESS_PROVIDERS.has(provider))
+    return from === 'healthy' || from === 'degraded';
   return true;
 }
 
@@ -69,7 +70,12 @@ export async function probeProviders(deps: ProbeDeps): Promise<void> {
     try {
       const credential = await deps.credentials.resolve(provider);
       const probe: HealthProbe = isUnconfigured(provider, credential)
-        ? { status: 'unconfigured', latencyMs: 0, checkedAt: new Date(), detail: 'no API key configured' }
+        ? {
+            status: 'unconfigured',
+            latencyMs: 0,
+            checkedAt: new Date(),
+            detail: 'no API key configured',
+          }
         : await deps.registry.create(provider, credential).healthCheck({
             credential,
             signal: AbortSignal.timeout(deps.timeoutMs),
@@ -131,7 +137,9 @@ async function checkBilling(deps: MonitorDeps): Promise<void> {
             message: alert.message,
             context: alert.context,
           };
-          await deps.events.publish(makeEvent('alert.triggered', SYSTEM_ORGANIZATION_ID, payload, Date.now()));
+          await deps.events.publish(
+            makeEvent('alert.triggered', SYSTEM_ORGANIZATION_ID, payload, Date.now()),
+          );
         }
       }
     }

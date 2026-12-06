@@ -115,7 +115,10 @@ export class ChatService {
   /** provider/model pairs already warned about missing pricing — warn once each, not per request. */
   private readonly unpricedWarned = new Set<string>();
   /** Per-request credential/adapter resolutions (see adapterFor); entries die with the request. */
-  private readonly resolvedAdapters = new WeakMap<RequestContext, Map<string, Promise<ResolvedAdapter>>>();
+  private readonly resolvedAdapters = new WeakMap<
+    RequestContext,
+    Map<string, Promise<ResolvedAdapter>>
+  >();
 
   constructor(private readonly deps: ChatServiceDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -153,14 +156,23 @@ export class ChatService {
 
     const cacheable = policy.cache.enabled && isCacheable(req);
     const key = cacheKey(policy.cache.scope, ctx.principal, req);
-    const sem = cacheable && policy.cache.semantic ? semanticKey(policy.cache.scope, ctx.principal, req) : null;
+    const sem =
+      cacheable && policy.cache.semantic
+        ? semanticKey(policy.cache.scope, ctx.principal, req)
+        : null;
 
     try {
       if (cacheable) {
         const exact = await cache.get(key);
         if (exact) return await this.serveFromCache(ctx, key, exact, false);
         await events.publish(
-          makeEvent('cache.miss', ctx.principal.organizationId, { keyHash: key }, this.now(), ctx.correlationId),
+          makeEvent(
+            'cache.miss',
+            ctx.principal.organizationId,
+            { keyHash: key },
+            this.now(),
+            ctx.correlationId,
+          ),
         );
         if (sem) {
           const hit = await semantic.lookup(sem.scope, sem.text, policy.cache.semanticThreshold);
@@ -179,7 +191,11 @@ export class ChatService {
           const cand = candidates[i]!;
           try {
             const { credential, adapter } = await this.adapterFor(ctx, cand.provider);
-            const reqC: NormalizedChatRequest = { ...req, provider: cand.provider, model: cand.model };
+            const reqC: NormalizedChatRequest = {
+              ...req,
+              provider: cand.provider,
+              model: cand.model,
+            };
             response = await this.callWithRetry(adapter, reqC, credential, ctx.correlationId);
             served = { adapter, ...cand };
             ctx.request.provider = cand.provider;
@@ -187,7 +203,10 @@ export class ChatService {
             ctx.flags.degraded = i > 0;
           } catch (err) {
             lastErr = err;
-            this.deps.logger.warn({ err, provider: cand.provider }, 'candidate failed; trying fallback');
+            this.deps.logger.warn(
+              { err, provider: cand.provider },
+              'candidate failed; trying fallback',
+            );
           }
         }
         if (!response || !served) {
@@ -284,7 +303,10 @@ export class ChatService {
         try {
           const { credential, adapter } = await this.adapterFor(ctx, cand.provider);
           if (!adapter.stream) {
-            throw new ProviderError(`provider '${cand.provider}' does not support streaming`, cand.provider);
+            throw new ProviderError(
+              `provider '${cand.provider}' does not support streaming`,
+              cand.provider,
+            );
           }
           // Commit ctx to this candidate up front so emitted frames + a mid-stream failure report the
           // provider actually serving the stream.
@@ -295,7 +317,11 @@ export class ChatService {
           const timeout = AbortSignal.timeout(this.deps.timeoutMs);
           const signal = clientSignal ? AbortSignal.any([clientSignal, timeout]) : timeout;
           const target: ServedTarget = { adapter, ...cand };
-          for await (const chunk of adapter.stream(reqC, { credential, signal, correlationId: ctx.correlationId })) {
+          for await (const chunk of adapter.stream(reqC, {
+            credential,
+            signal,
+            correlationId: ctx.correlationId,
+          })) {
             served = target;
             if (chunk.delta) content += chunk.delta;
             if (chunk.usage) usage = chunk.usage;
@@ -317,7 +343,8 @@ export class ChatService {
       }
       if (!served) throw lastErr ?? new ProviderUnavailableError('all streaming candidates failed');
 
-      const finalUsage = usage ?? this.reconstruct(served.adapter.countTokens(ctx.request).promptTokens, content);
+      const finalUsage =
+        usage ?? this.reconstruct(served.adapter.countTokens(ctx.request).promptTokens, content);
       const cost = served.adapter.estimateCost(finalUsage, served.model);
       await this.deps.budget.settle(reservation, cost.amountMicros);
       ctx.usage = finalUsage;
@@ -412,7 +439,13 @@ export class ChatService {
       topCategory: result.topCategory,
     };
     await this.deps.events.publish(
-      makeEvent('security.violation', ctx.principal.organizationId, payload, this.now(), ctx.correlationId),
+      makeEvent(
+        'security.violation',
+        ctx.principal.organizationId,
+        payload,
+        this.now(),
+        ctx.correlationId,
+      ),
     );
 
     if (result.decision === 'block') {
@@ -433,10 +466,17 @@ export class ChatService {
    * Reserve budget once for the whole attempt, from the top candidate's estimate. Any candidate may
    * end up serving, so if one is unpriced (its spend would read $0) a blocking budget fails closed.
    */
-  private async reserveBudget(ctx: RequestContext, candidates: RoutingCandidate[]): Promise<BudgetReservation> {
+  private async reserveBudget(
+    ctx: RequestContext,
+    candidates: RoutingCandidate[],
+  ): Promise<BudgetReservation> {
     const top = candidates[0]!;
     const { adapter } = await this.adapterFor(ctx, top.provider);
-    const estimateMicros = this.estimateMicros(adapter, { ...ctx.request, provider: top.provider, model: top.model });
+    const estimateMicros = this.estimateMicros(adapter, {
+      ...ctx.request,
+      provider: top.provider,
+      model: top.model,
+    });
 
     let unpriced: RoutingCandidate | undefined;
     for (const c of candidates) {
@@ -450,7 +490,10 @@ export class ChatService {
   }
 
   /** Close a reservation at what was actually spent: settle a partial result, refund otherwise. */
-  private async closeReservation(reservation: BudgetReservation | undefined, spent?: { cost: Cost }): Promise<void> {
+  private async closeReservation(
+    reservation: BudgetReservation | undefined,
+    spent?: { cost: Cost },
+  ): Promise<void> {
     if (!reservation) return;
     if (spent) await this.deps.budget.settle(reservation, spent.cost.amountMicros);
     else await this.deps.budget.release(reservation);
@@ -464,7 +507,8 @@ export class ChatService {
     reported: TokenUsage | undefined,
   ): { usage: TokenUsage; cost: Cost } | undefined {
     if (!served || (!content && !reported)) return undefined;
-    const usage = reported ?? this.reconstruct(served.adapter.countTokens(ctx.request).promptTokens, content);
+    const usage =
+      reported ?? this.reconstruct(served.adapter.countTokens(ctx.request).promptTokens, content);
     return { usage, cost: served.adapter.estimateCost(usage, served.model) };
   }
 
@@ -518,9 +562,10 @@ export class ChatService {
     }
     let resolved = perRequest.get(provider);
     if (!resolved) {
-      resolved = this.deps.credentials
-        .resolve(provider)
-        .then((credential) => ({ credential, adapter: this.deps.registry.create(provider, credential) }));
+      resolved = this.deps.credentials.resolve(provider).then((credential) => ({
+        credential,
+        adapter: this.deps.registry.create(provider, credential),
+      }));
       perRequest.set(provider, resolved);
     }
     return resolved;
@@ -579,7 +624,12 @@ export class ChatService {
       makeEvent(
         'cache.hit',
         ctx.principal.organizationId,
-        { keyHash: key, semantic, tokensSaved: response.usage.totalTokens, costSavedMicros: savedCost.amountMicros },
+        {
+          keyHash: key,
+          semantic,
+          tokensSaved: response.usage.totalTokens,
+          costSavedMicros: savedCost.amountMicros,
+        },
         this.now(),
         ctx.correlationId,
       ),
@@ -608,7 +658,12 @@ export class ChatService {
 
   private reconstruct(promptTokens: number, content: string): TokenUsage {
     const completionTokens = Math.max(1, Math.ceil(content.length / 4));
-    return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens, estimated: true };
+    return {
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      estimated: true,
+    };
   }
 
   private now(): number {
@@ -639,13 +694,22 @@ export class ChatService {
         : {}),
     };
     await this.deps.events.publish(
-      makeEvent('request.completed', ctx.principal.organizationId, payload, this.now(), ctx.correlationId),
+      makeEvent(
+        'request.completed',
+        ctx.principal.organizationId,
+        payload,
+        this.now(),
+        ctx.correlationId,
+      ),
     );
   }
 
   /** Prompt messages captured for the log when LOG_PROMPTS is on (each content truncated). */
   private capturedPrompt(ctx: RequestContext): Array<{ role: string; content: string }> {
-    return ctx.request.messages.map((m) => ({ role: m.role, content: this.truncate(m.content) ?? '' }));
+    return ctx.request.messages.map((m) => ({
+      role: m.role,
+      content: this.truncate(m.content) ?? '',
+    }));
   }
 
   private truncate(text?: string): string | undefined {
@@ -672,7 +736,13 @@ export class ChatService {
       ...(this.deps.logPrompts ? { prompt: this.capturedPrompt(ctx) } : {}),
     };
     await this.deps.events.publish(
-      makeEvent('request.failed', ctx.principal.organizationId, payload, this.now(), ctx.correlationId),
+      makeEvent(
+        'request.failed',
+        ctx.principal.organizationId,
+        payload,
+        this.now(),
+        ctx.correlationId,
+      ),
     );
   }
 }

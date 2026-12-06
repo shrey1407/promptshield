@@ -30,7 +30,13 @@ export function Layout() {
   return (
     <div className="flex min-h-screen">
       <Sidebar open={navOpen} onClose={closeNav} onNavigate={() => setNavOpen(false)} />
-      {navOpen && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={closeNav} aria-hidden="true" />}
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+          onClick={closeNav}
+          aria-hidden="true"
+        />
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Below md the sidebar is a drawer; this bar opens it. */}
@@ -50,7 +56,10 @@ export function Layout() {
           <span className="brand-text text-[15px] font-semibold">PromptShield</span>
         </header>
 
-        <main key={location.pathname} className="flex-1 overflow-x-hidden px-4 py-5 animate-fade-up md:px-8 md:py-7">
+        <main
+          key={location.pathname}
+          className="flex-1 overflow-x-hidden px-4 py-5 animate-fade-up md:px-8 md:py-7"
+        >
           <div className="mx-auto max-w-[1400px]">
             {/* Pages are lazy route chunks (see App.tsx). */}
             <Suspense fallback={<StateBlock label="Loading…" />}>

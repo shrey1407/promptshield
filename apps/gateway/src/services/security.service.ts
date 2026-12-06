@@ -3,12 +3,7 @@
  * decides an action per policy, and (for redact) masks the offending spans.
  * See docs/03-core-modules.md (Security) and docs/16-edge-cases.md §security.
  */
-import type {
-  ChatRole,
-  Detection,
-  DetectorRegistry,
-  SecurityCategory,
-} from '@promptshield/core';
+import type { ChatRole, Detection, DetectorRegistry, SecurityCategory } from '@promptshield/core';
 import type { SecurityPolicy } from '@promptshield/core';
 import type { InjectionClassifier } from './injection-classifier';
 import type { PiiNerDetector } from './pii-ner-detector';
@@ -64,7 +59,10 @@ function classifierPriority(role: ChatRole | undefined): number {
  * can't push the user's turn out of the window (the old system-first join + prefix slice did — a
  * bypass), while tool output still gets classified when there's room.
  */
-export function classifierInput(texts: string[], roles?: ReadonlyArray<ChatRole | undefined>): string {
+export function classifierInput(
+  texts: string[],
+  roles?: ReadonlyArray<ChatRole | undefined>,
+): string {
   return texts
     .map((text, index) => ({ text, priority: classifierPriority(roles?.[index]), index }))
     .filter((t) => t.text.trim())
@@ -106,9 +104,7 @@ export class SecurityService {
       .all()
       .filter((d) => enabled.size === 0 || enabled.has(d.category));
 
-    const perText: Detection[][] = texts.map((t) =>
-      activeDetectors.flatMap((d) => d.detect(t)),
-    );
+    const perText: Detection[][] = texts.map((t) => activeDetectors.flatMap((d) => d.detect(t)));
 
     // Opt-in async second passes — run CONCURRENTLY (independent sidecars) so total latency is the
     // max of the enabled passes, not their sum. Each fails open (returns nothing on error/timeout).
@@ -120,19 +116,38 @@ export class SecurityService {
     let injectionScore: number | undefined;
     const passes: Array<Promise<void>> = [];
     if (this.piiNer && policy.piiNer) {
-      passes.push(...texts.map(async (t, i) => { perText[i]!.push(...(await this.piiNer!.detect(t))); }));
+      passes.push(
+        ...texts.map(async (t, i) => {
+          perText[i]!.push(...(await this.piiNer!.detect(t)));
+        }),
+      );
     }
     if (this.secretsScanner && policy.secretsScanner) {
-      passes.push(...texts.map(async (t, i) => { perText[i]!.push(...(await this.secretsScanner!.scan(t))); }));
+      passes.push(
+        ...texts.map(async (t, i) => {
+          perText[i]!.push(...(await this.secretsScanner!.scan(t)));
+        }),
+      );
     }
-    if (this.injectionClassifier && policy.injectionLlm && !heuristicInjection && texts.length > 0) {
+    if (
+      this.injectionClassifier &&
+      policy.injectionLlm &&
+      !heuristicInjection &&
+      texts.length > 0
+    ) {
       const input = classifierInput(texts, roles);
       if (input) {
         passes.push(
           this.injectionClassifier.classify(input).then((verdict) => {
             injectionScore = verdict.score; // kept for fusion
             // Non-fusion path keeps the flag-then-block behaviour; fusion consumes the score instead.
-            if (!policy.fusion && verdict.injection) (perText[0] ??= []).push({ category: 'prompt_injection', severity: 'high', start: 0, end: 0 });
+            if (!policy.fusion && verdict.injection)
+              (perText[0] ??= []).push({
+                category: 'prompt_injection',
+                severity: 'high',
+                start: 0,
+                end: 0,
+              });
           }),
         );
       }
@@ -213,7 +228,12 @@ function redact(text: string, detections: Detection[]): string {
   const priority = (d: { category: string; severity: Detection['severity'] }) =>
     SEVERITY_RANK[d.severity] * 2 + (d.category === 'secret' ? 0 : 1);
 
-  const merged: Array<{ start: number; end: number; category: string; severity: Detection['severity'] }> = [];
+  const merged: Array<{
+    start: number;
+    end: number;
+    category: string;
+    severity: Detection['severity'];
+  }> = [];
   for (const s of spans) {
     const last = merged[merged.length - 1];
     if (last && s.start < last.end) {

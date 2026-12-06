@@ -56,7 +56,8 @@ export interface Forecast {
  * and cost cover only what was generated. Blocked / rate-limited requests are recorded as
  * security / rate-limit events rather than in the request log.
  */
-export type RequestStatus = 'success' | 'error' | 'cached' | 'blocked' | 'rate_limited' | 'cancelled';
+export type RequestStatus =
+  'success' | 'error' | 'cached' | 'blocked' | 'rate_limited' | 'cancelled';
 
 export interface LogItem {
   correlation_id: string;
@@ -103,7 +104,20 @@ export interface MetaInfo {
   backends: { storage: string; cache: string; eventBus: string; role: string };
   features: {
     cache: { enabled: boolean; ttlSeconds: number; scope: string; semantic: boolean };
-    security: { enabled: boolean; onViolation: string; scanResponses: boolean; storeSample: boolean; injectionLlm: boolean; injectionBackend: 'http' | 'llm'; piiNer: boolean; piiNerWired: boolean; secretsScanner: boolean; secretsScannerWired: boolean; fusion: boolean; fusionAdaptive: boolean };
+    security: {
+      enabled: boolean;
+      onViolation: string;
+      scanResponses: boolean;
+      storeSample: boolean;
+      injectionLlm: boolean;
+      injectionBackend: 'http' | 'llm';
+      piiNer: boolean;
+      piiNerWired: boolean;
+      secretsScanner: boolean;
+      secretsScannerWired: boolean;
+      fusion: boolean;
+      fusionAdaptive: boolean;
+    };
     rateLimit: { rpm: number; apiRpm: number };
     routing: { strategy: string; retryMax: number };
     auth: { strategy: string };
@@ -156,7 +170,11 @@ export interface LiveModels {
   models: Array<{
     id: string;
     context_window?: number;
-    pricing?: { input_per_1k_micros: number; output_per_1k_micros: number; currency: string } | null;
+    pricing?: {
+      input_per_1k_micros: number;
+      output_per_1k_micros: number;
+      currency: string;
+    } | null;
   }>;
 }
 
@@ -165,7 +183,12 @@ export interface ChatResponse {
   provider: string;
   model: string;
   message: { role: string; content: string };
-  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number; estimated: boolean };
+  usage: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    estimated: boolean;
+  };
   cost: { amount: number; currency: string };
   cache: { hit: boolean };
   finish_reason: string;
@@ -289,6 +312,21 @@ export interface UserItem {
 
 export interface EffectivePolicy {
   rateLimit: { requestsPerMin: number };
-  cache: { enabled: boolean; ttlSeconds: number; scope: 'global' | 'org' | 'project'; semantic: boolean; semanticThreshold: number };
-  security: { enabled: boolean; onViolation: 'log' | 'redact' | 'block'; detectors: string[]; scanResponses: boolean; injectionLlm: boolean; piiNer: boolean; secretsScanner: boolean; fusion: boolean };
+  cache: {
+    enabled: boolean;
+    ttlSeconds: number;
+    scope: 'global' | 'org' | 'project';
+    semantic: boolean;
+    semanticThreshold: number;
+  };
+  security: {
+    enabled: boolean;
+    onViolation: 'log' | 'redact' | 'block';
+    detectors: string[];
+    scanResponses: boolean;
+    injectionLlm: boolean;
+    piiNer: boolean;
+    secretsScanner: boolean;
+    fusion: boolean;
+  };
 }

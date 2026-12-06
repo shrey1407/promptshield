@@ -13,7 +13,11 @@ export class InMemoryThresholdRepository implements ThresholdRepository {
   async get(organizationId: string): Promise<LearnedMap> {
     return { ...(this.byOrg.get(organizationId) ?? {}) };
   }
-  async set(organizationId: string, category: SecurityCategory, learned: LearnedThreshold): Promise<void> {
+  async set(
+    organizationId: string,
+    category: SecurityCategory,
+    learned: LearnedThreshold,
+  ): Promise<void> {
     const m = this.byOrg.get(organizationId) ?? {};
     m[category] = learned;
     this.byOrg.set(organizationId, m);
@@ -30,12 +34,16 @@ export class MongoThresholdRepository implements ThresholdRepository {
     this.collection = db.collection('securityThresholds');
   }
   async get(organizationId: string): Promise<LearnedMap> {
-    const doc = (await this.collection.findOne({ _id: organizationId as never })) as
-      | { thresholds?: LearnedMap }
-      | null;
+    const doc = (await this.collection.findOne({ _id: organizationId as never })) as {
+      thresholds?: LearnedMap;
+    } | null;
     return doc?.thresholds ?? {};
   }
-  async set(organizationId: string, category: SecurityCategory, learned: LearnedThreshold): Promise<void> {
+  async set(
+    organizationId: string,
+    category: SecurityCategory,
+    learned: LearnedThreshold,
+  ): Promise<void> {
     await this.collection.updateOne(
       { _id: organizationId as never },
       { $set: { [`thresholds.${category}`]: learned } as never },

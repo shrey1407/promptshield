@@ -67,7 +67,11 @@ export class EvalService {
           const start = Date.now();
           const signal = AbortSignal.timeout(this.timeoutMs);
           const res = await adapter.chat(
-            { provider: target.provider, model: target.model, messages: [{ role: 'user', content: item.prompt }] },
+            {
+              provider: target.provider,
+              model: target.model,
+              messages: [{ role: 'user', content: item.prompt }],
+            },
             { credential, signal, correlationId: 'eval' },
           );
           latencySum += Date.now() - start;

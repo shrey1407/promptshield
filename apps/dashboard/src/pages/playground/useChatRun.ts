@@ -39,10 +39,22 @@ export function useChatRun() {
       abortRef.current = ctrl;
       setBusy(true);
       setError(null);
-      const sent = { optimized: opts.optimize, provider: body.provider ?? '', model: body.model, stopped: false };
+      const sent = {
+        optimized: opts.optimize,
+        provider: body.provider ?? '',
+        model: body.model,
+        stopped: false,
+      };
       try {
         if (opts.stream) {
-          setOutput({ ...sent, mode: 'stream', content: '', usage: null, finishReason: null, response: null });
+          setOutput({
+            ...sent,
+            mode: 'stream',
+            content: '',
+            usage: null,
+            finishReason: null,
+            response: null,
+          });
           const final = await chatStream(
             body,
             (delta) => setOutput((o) => o && { ...o, content: o.content + delta }),
@@ -53,7 +65,9 @@ export function useChatRun() {
               o && {
                 ...o,
                 // The terminal chunk says whether the counts were reported by the provider or estimated.
-                usage: final.usage ? { ...final.usage, estimated: final.usage.estimated ?? false } : null,
+                usage: final.usage
+                  ? { ...final.usage, estimated: final.usage.estimated ?? false }
+                  : null,
                 finishReason: final.finish_reason ?? null,
               },
           );
@@ -78,7 +92,8 @@ export function useChatRun() {
       } finally {
         // Every outcome can land in the request log (a stopped stream is recorded as `cancelled` with
         // its partial usage), so refresh analytics/logs either way; the aggregator lags a beat.
-        for (const key of ['overview', 'usage', 'logs']) void qc.invalidateQueries({ queryKey: [key] });
+        for (const key of ['overview', 'usage', 'logs'])
+          void qc.invalidateQueries({ queryKey: [key] });
         if (abortRef.current === ctrl) {
           abortRef.current = null;
           setBusy(false);

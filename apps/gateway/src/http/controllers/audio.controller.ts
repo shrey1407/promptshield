@@ -36,15 +36,19 @@ export function audioTranscriptionController(deps: AudioDeps) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const receivedAt = (res.locals.receivedAt as number) ?? Date.now();
     const principal = res.locals.principal as AuthPrincipal;
-    const provider = typeof req.query.provider === 'string' && req.query.provider ? req.query.provider : 'openai';
+    const provider =
+      typeof req.query.provider === 'string' && req.query.provider ? req.query.provider : 'openai';
     try {
-      if (!principal.scopes.includes('chat')) throw new ForbiddenError("api key lacks 'chat' scope");
+      if (!principal.scopes.includes('chat'))
+        throw new ForbiddenError("api key lacks 'chat' scope");
 
       // Validate before resolving credentials: the name selects which `<NAME>_API_KEY` is read and
       // sent upstream, so an unchecked value could ship any env secret to a provider.
       const defaultBaseUrl = AUDIO_BASE.get(provider);
       if (!defaultBaseUrl || !deps.registry.has(provider)) {
-        throw new InvalidRequestError(`provider must be one of: ${[...AUDIO_BASE.keys()].join(', ')}`);
+        throw new InvalidRequestError(
+          `provider must be one of: ${[...AUDIO_BASE.keys()].join(', ')}`,
+        );
       }
       if (principal.allowedProviders && !principal.allowedProviders.includes(provider)) {
         throw new ForbiddenError(`this API key is not allowed to use provider '${provider}'`);
@@ -90,7 +94,13 @@ export function audioTranscriptionController(deps: AudioDeps) {
           cost: zeroCost(),
         };
         await deps.events.publish(
-          makeEvent('request.completed', principal.organizationId, payload, Date.now(), payload.correlationId),
+          makeEvent(
+            'request.completed',
+            principal.organizationId,
+            payload,
+            Date.now(),
+            payload.correlationId,
+          ),
         );
       }
     } catch (err) {

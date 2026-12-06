@@ -339,7 +339,12 @@ export interface AlertRepository {
    * Update an alert visible to the org (see `list`); null when there's no such alert. Gateway-wide
    * alerts are shared by every tenant, so callers pass `includeSystem = false` for non-admins.
    */
-  setStatus(organizationId: string, id: string, status: AlertStatus, includeSystem?: boolean): Promise<Alert | null>;
+  setStatus(
+    organizationId: string,
+    id: string,
+    status: AlertStatus,
+    includeSystem?: boolean,
+  ): Promise<Alert | null>;
 }
 
 export interface AlertChannel {

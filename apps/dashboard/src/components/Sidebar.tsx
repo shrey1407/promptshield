@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Icon, ShieldMark } from './icons';
 import { api } from '../lib/api';
 import { roleAtLeast, type Role } from '../lib/roles';
-import { useAuth } from './AuthGate';
+import { useAuth } from './auth-context';
 
 type NavItem = { to: string; label: string; icon: string; end?: boolean; minRole?: Role };
 
@@ -150,7 +150,9 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
               }}
             />
           )}
-          {isActive && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-accent" />}
+          {isActive && (
+            <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-accent" />
+          )}
           <Icon
             name={item.icon}
             className={`relative z-10 transition ${isActive ? 'text-accent' : 'text-ink-3 group-hover:text-ink-2'}`}
@@ -163,18 +165,33 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
 }
 
 function ConnectionStatus() {
-  const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.meta(), refetchInterval: 20_000, retry: false });
+  const meta = useQuery({
+    queryKey: ['meta'],
+    queryFn: () => api.meta(),
+    refetchInterval: 20_000,
+    retry: false,
+  });
   const ok = meta.isSuccess;
   const color = ok ? '#0ca30c' : meta.isLoading ? '#64646f' : '#ec835a';
-  const label = ok ? `Connected · v${meta.data.version}` : meta.isLoading ? 'Connecting…' : 'Gateway unreachable';
+  const label = ok
+    ? `Connected · v${meta.data.version}`
+    : meta.isLoading
+      ? 'Connecting…'
+      : 'Gateway unreachable';
   return (
     <div className="mt-6 space-y-1 px-3 text-[11px] text-ink-3">
       <div className="flex items-center gap-2">
         <span className="relative flex h-2 w-2">
           {ok && (
-            <span className="absolute inline-flex h-full w-full animate-pulse-soft rounded-full opacity-70" style={{ background: color }} />
+            <span
+              className="absolute inline-flex h-full w-full animate-pulse-soft rounded-full opacity-70"
+              style={{ background: color }}
+            />
           )}
-          <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: color }} />
+          <span
+            className="relative inline-flex h-2 w-2 rounded-full"
+            style={{ background: color }}
+          />
         </span>
         <span style={{ color: ok ? undefined : color }}>{label}</span>
       </div>

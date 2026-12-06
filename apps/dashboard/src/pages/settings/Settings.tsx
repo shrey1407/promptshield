@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../../lib/api';
 import { roleAtLeast } from '../../lib/roles';
 import { Card, PageHeader, StateBlock } from '../../components/ui';
-import { useAuth } from '../../components/AuthGate';
+import { useAuth } from '../../components/auth-context';
 import { AccountCard } from './AccountCard';
 import { ConfigReference } from './ConfigReference';
 import { ConnectCard } from './ConnectCard';
@@ -16,7 +16,10 @@ export function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Connect your app, and inspect the gateway's active configuration" />
+      <PageHeader
+        title="Settings"
+        subtitle="Connect your app, and inspect the gateway's active configuration"
+      />
 
       <div className="space-y-4">
         <AccountCard />
@@ -24,7 +27,10 @@ export function Settings() {
         <ConnectCard meta={meta.data} />
         {meta.isError && (
           <Card>
-            <StateBlock tone="error" label={`Can't reach the gateway: ${errorMessage(meta.error)}`} />
+            <StateBlock
+              tone="error"
+              label={`Can't reach the gateway: ${errorMessage(meta.error)}`}
+            />
           </Card>
         )}
         <RuntimePolicyCard />

@@ -131,12 +131,21 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
     }
     // Terminal chunk carries the real finish reason (a `length` truncation must not read as `stop`)
     // and the resolved usage (docs/16-edge-cases.md §streaming).
-    yield { delta: '', finishReason: finish ?? 'stop', usage: finalUsage ?? this.reconstruct(req, content) };
+    yield {
+      delta: '',
+      finishReason: finish ?? 'stop',
+      usage: finalUsage ?? this.reconstruct(req, content),
+    };
   }
 
   async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
     if (this.isCircuitOpen()) {
-      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'circuit breaker open' };
+      return {
+        status: 'down',
+        latencyMs: 0,
+        checkedAt: new Date(),
+        detail: 'circuit breaker open',
+      };
     }
     const { apiKey, baseUrl } = this.creds(ctx);
     if (this.cfg.authScheme !== 'none' && !apiKey) {
@@ -150,7 +159,11 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
       });
       const latencyMs = Date.now() - start;
       if (res.ok) {
-        return { status: latencyMs > 2000 ? 'degraded' : 'healthy', latencyMs, checkedAt: new Date() };
+        return {
+          status: latencyMs > 2000 ? 'degraded' : 'healthy',
+          latencyMs,
+          checkedAt: new Date(),
+        };
       }
       return {
         status: res.status >= 500 ? 'down' : 'degraded',
@@ -179,10 +192,20 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
       const res = await fetch(spec.url, { headers: this.authHeaders(apiKey), signal: ctx.signal });
       if (!res.ok) return { provider: this.name, available: false, detail: `HTTP ${res.status}` };
       const parsed = spec.extract(await res.json());
-      if (!parsed) return { provider: this.name, available: false, detail: 'no balance in response' };
-      return { provider: this.name, available: true, balanceMicros: parsed.balanceMicros, currency: parsed.currency };
+      if (!parsed)
+        return { provider: this.name, available: false, detail: 'no balance in response' };
+      return {
+        provider: this.name,
+        available: true,
+        balanceMicros: parsed.balanceMicros,
+        currency: parsed.currency,
+      };
     } catch (err) {
-      return { provider: this.name, available: false, detail: err instanceof Error ? err.message : 'error' };
+      return {
+        provider: this.name,
+        available: false,
+        detail: err instanceof Error ? err.message : 'error',
+      };
     }
   }
 

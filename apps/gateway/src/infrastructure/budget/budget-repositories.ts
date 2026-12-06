@@ -9,7 +9,8 @@ export class InMemoryBudgetRepository
 {
   async findForScope(organizationId: string, projectId?: string | null): Promise<Budget[]> {
     return [...this.store.values()].filter(
-      (b) => b.organizationId === organizationId && (b.projectId == null || b.projectId === projectId),
+      (b) =>
+        b.organizationId === organizationId && (b.projectId == null || b.projectId === projectId),
     );
   }
   async list(organizationId: string): Promise<Budget[]> {
@@ -25,7 +26,11 @@ export class MongoBudgetRepository extends MongoRepository<Budget> implements Bu
     const docs = await this.collection
       .find({
         organizationId,
-        $or: [{ projectId: null }, { projectId: { $exists: false } }, { projectId: projectId ?? null }],
+        $or: [
+          { projectId: null },
+          { projectId: { $exists: false } },
+          { projectId: projectId ?? null },
+        ],
       } as never)
       .toArray();
     return docs.map(mapBudget);

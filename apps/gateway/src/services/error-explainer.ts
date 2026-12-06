@@ -55,11 +55,22 @@ export class ErrorExplainerService {
   ) {}
 
   /** `allowedProviders` is the caller's key allowlist (null = any); the explanation honours it. */
-  async explain(input: ExplainInput, allowedProviders: readonly string[] | null = null): Promise<ExplainResult> {
-    const assistant = await pickAssistant(this.registry, this.credentials, this.defaultProvider, allowedProviders);
+  async explain(
+    input: ExplainInput,
+    allowedProviders: readonly string[] | null = null,
+  ): Promise<ExplainResult> {
+    const assistant = await pickAssistant(
+      this.registry,
+      this.credentials,
+      this.defaultProvider,
+      allowedProviders,
+    );
     if (!assistant) {
       // Distinguish "this key may not use any configured provider" from "nothing is configured".
-      if (allowedProviders && (await pickAssistant(this.registry, this.credentials, this.defaultProvider))) {
+      if (
+        allowedProviders &&
+        (await pickAssistant(this.registry, this.credentials, this.defaultProvider))
+      ) {
         throw new ForbiddenError(
           `this API key's provider allowlist (${allowedProviders.join(', ') || 'empty'}) excludes every provider configured to explain errors`,
         );

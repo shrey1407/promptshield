@@ -40,7 +40,10 @@ const textPart = z.object({ type: z.literal('text'), text: z.string() });
 const contentPart = z.union([textPart, z.object({ type: z.string() }).passthrough()]);
 const openaiMessage = z.object({
   role: z.enum(['system', 'developer', 'user', 'assistant', 'tool', 'function']),
-  content: z.union([z.string(), z.array(contentPart)]).nullable().optional(),
+  content: z
+    .union([z.string(), z.array(contentPart)])
+    .nullable()
+    .optional(),
   name: z.string().optional(),
 });
 
@@ -98,7 +101,10 @@ function toNormalized(dto: OpenAIChatDto, provider: string, model: string): Norm
   return {
     provider,
     model,
-    messages: dto.messages.map((m) => ({ role: ROLE_MAP[m.role]!, content: flattenContent(m.content) })),
+    messages: dto.messages.map((m) => ({
+      role: ROLE_MAP[m.role]!,
+      content: flattenContent(m.content),
+    })),
     params: {
       temperature: dto.temperature,
       maxTokens: dto.max_completion_tokens ?? dto.max_tokens,
@@ -120,12 +126,18 @@ function usageDto(usage: TokenUsage) {
   };
 }
 
-export function openaiChatController(chat: ChatService, registry: ProviderRegistry, defaultProvider: string) {
+export function openaiChatController(
+  chat: ChatService,
+  registry: ProviderRegistry,
+  defaultProvider: string,
+) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const parsed = openaiChatSchema.safeParse(req.body);
       if (!parsed.success) {
-        throw new InvalidRequestError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+        throw new InvalidRequestError(
+          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        );
       }
       const dto = parsed.data;
       const principal = res.locals.principal as AuthPrincipal;
@@ -195,7 +207,13 @@ async function streamCompletion(
   includeUsage: boolean,
 ): Promise<void> {
   const frame = (choices: unknown[], usage?: TokenUsage) => {
-    const body: Record<string, unknown> = { id, object: 'chat.completion.chunk', created, model: ctx.request.model, choices };
+    const body: Record<string, unknown> = {
+      id,
+      object: 'chat.completion.chunk',
+      created,
+      model: ctx.request.model,
+      choices,
+    };
     if (usage) body.usage = usageDto(usage);
     res.write(`data: ${JSON.stringify(body)}\n\n`);
   };

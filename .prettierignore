@@ -1,0 +1,6 @@
+# Prettier also honours .gitignore (dist/, node_modules/, …).
+pnpm-lock.yaml
+# Docs are hand-formatted (tables, wrapped prose) — keep editors' format-on-save off them.
+*.md
+# Helm templates are Go templates, not plain YAML.
+deploy/helm/**/templates/

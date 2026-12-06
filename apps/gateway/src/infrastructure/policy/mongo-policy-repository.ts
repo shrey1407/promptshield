@@ -13,7 +13,11 @@ export class MongoPolicyRepository implements PolicyRepository {
     const docs = await this.collection
       .find({
         organizationId,
-        $or: [{ projectId: null }, { projectId: { $exists: false } }, { projectId: projectId ?? null }],
+        $or: [
+          { projectId: null },
+          { projectId: { $exists: false } },
+          { projectId: projectId ?? null },
+        ],
       })
       .toArray();
     return docs.map((d) => {

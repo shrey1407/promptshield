@@ -95,11 +95,15 @@ export class ComparisonService {
   ) {}
 
   /** `allowedProviders` is the caller's key allowlist (null = any); the AI summary honours it. */
-  async compare(input: CompareInput, allowedProviders: readonly string[] | null = null): Promise<CompareResult> {
+  async compare(
+    input: CompareInput,
+    allowedProviders: readonly string[] | null = null,
+  ): Promise<CompareResult> {
     const samples = Math.max(1, Math.min(5, input.samples ?? 3));
     const temperature = input.params?.temperature ?? 0;
     // Cap output like the main chat path so providers don't reserve their full max output.
-    const maxTokens = input.params?.maxTokens ?? (this.defaultMaxTokens > 0 ? this.defaultMaxTokens : undefined);
+    const maxTokens =
+      input.params?.maxTokens ?? (this.defaultMaxTokens > 0 ? this.defaultMaxTokens : undefined);
 
     const results = await Promise.all(
       input.targets.map((t) => this.benchOne(t, input.messages, samples, temperature, maxTokens)),
@@ -208,7 +212,8 @@ export class ComparisonService {
 
     const latency = stats(latencies);
     const avgCost = costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) / costs.length) : 0;
-    const tokensPerSec = latency.avgMs > 0 && usage ? Math.round((usage.completionTokens / latency.avgMs) * 1000) : 0;
+    const tokensPerSec =
+      latency.avgMs > 0 && usage ? Math.round((usage.completionTokens / latency.avgMs) * 1000) : 0;
 
     return {
       provider: target.provider,
@@ -233,7 +238,12 @@ export class ComparisonService {
     results: CandidateResult[],
     allowedProviders: readonly string[] | null,
   ): Promise<{ text: string; via: { provider: string; model: string } } | undefined> {
-    const assistant = await pickAssistant(this.registry, this.credentials, this.defaultProvider, allowedProviders);
+    const assistant = await pickAssistant(
+      this.registry,
+      this.credentials,
+      this.defaultProvider,
+      allowedProviders,
+    );
     if (!assistant) return undefined; // nothing configured, or nothing this key may use: no summary
     const adapter = this.registry.create(assistant.provider, assistant.credential);
 
@@ -255,13 +265,23 @@ export class ComparisonService {
             content:
               'You are an ML platform engineer helping a developer choose between LLM providers. Given benchmark results for the same prompt across providers, give a concise, decision-oriented comparison. Cover: which is cheapest, which is fastest, and any notable quality differences visible in the outputs. End with a one-line recommendation for a cost-sensitive use case and one for a latency-sensitive use case. Be specific with the numbers. 4-7 sentences, no preamble, no markdown headings. These are measured latencies/costs — treat quality judgments from the short outputs as tentative.',
           },
-          { role: 'user', content: `Benchmark results (same prompt, ${results[0]?.samples ?? 1}+ samples each):\n${table}` },
+          {
+            role: 'user',
+            content: `Benchmark results (same prompt, ${results[0]?.samples ?? 1}+ samples each):\n${table}`,
+          },
         ],
         params: { temperature: 0, maxTokens: 500 },
       },
-      { credential: assistant.credential, signal: AbortSignal.timeout(this.timeoutMs), correlationId: 'compare-summary' },
+      {
+        credential: assistant.credential,
+        signal: AbortSignal.timeout(this.timeoutMs),
+        correlationId: 'compare-summary',
+      },
     );
 
-    return { text: res.message.content.trim(), via: { provider: assistant.provider, model: assistant.model } };
+    return {
+      text: res.message.content.trim(),
+      via: { provider: assistant.provider, model: assistant.model },
+    };
   }
 }

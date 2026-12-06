@@ -23,13 +23,21 @@ const templateSchema = z.object({
         label: z.string().min(1),
         weight: z.number().min(0).default(1),
         messages: z
-          .array(z.object({ role: z.enum(['system', 'user', 'assistant', 'tool']), content: z.string() }))
+          .array(
+            z.object({
+              role: z.enum(['system', 'user', 'assistant', 'tool']),
+              content: z.string(),
+            }),
+          )
           .min(1),
       }),
     )
     .min(1)
     // Weight-0 variants are paused, so at least one must be live or every render would 400.
-    .refine((variants) => variants.some((v) => v.weight > 0), 'at least one variant needs a weight above 0'),
+    .refine(
+      (variants) => variants.some((v) => v.weight > 0),
+      'at least one variant needs a weight above 0',
+    ),
 });
 
 const evalSchema = z.object({
@@ -60,7 +68,10 @@ const compareSchema = z.object({
     .max(6),
   samples: z.number().int().min(1).max(5).optional(),
   params: z
-    .object({ temperature: z.number().min(0).max(2).optional(), maxTokens: z.number().int().positive().optional() })
+    .object({
+      temperature: z.number().min(0).max(2).optional(),
+      maxTokens: z.number().int().positive().optional(),
+    })
     .optional(),
   summarize: z.boolean().optional(),
 });
@@ -72,7 +83,11 @@ const explainSchema = z.object({
   model: shortText.optional(),
   status: shortText.optional(),
   error: z
-    .object({ type: shortText.optional(), code: shortText.optional(), message: z.string().max(4000).optional() })
+    .object({
+      type: shortText.optional(),
+      code: shortText.optional(),
+      message: z.string().max(4000).optional(),
+    })
     .nullable()
     .optional(),
 });
@@ -86,7 +101,9 @@ function assertProvidersAllowed(principal: AuthPrincipal, providers: string[]): 
   if (!allowed) return;
   const denied = [...new Set(providers)].filter((p) => !allowed.includes(p));
   if (denied.length > 0) {
-    throw new ForbiddenError(`this API key is not allowed to use provider(s): ${denied.join(', ')}`);
+    throw new ForbiddenError(
+      `this API key is not allowed to use provider(s): ${denied.join(', ')}`,
+    );
   }
 }
 
@@ -118,18 +135,27 @@ export function aiController(deps: AiDeps) {
 
     createTemplate: wrap(async (req, res) => {
       const parsed = templateSchema.safeParse(req.body);
-      if (!parsed.success) throw new InvalidRequestError(parsed.error.issues.map((i) => i.message).join('; '));
+      if (!parsed.success)
+        throw new InvalidRequestError(parsed.error.issues.map((i) => i.message).join('; '));
       const now = new Date();
       const template: PromptTemplate = {
         id: newId('tpl'),
         organizationId: org(res),
         name: parsed.data.name,
-        variants: parsed.data.variants.map((v) => ({ id: newId('var'), label: v.label, weight: v.weight, messages: v.messages })),
+        variants: parsed.data.variants.map((v) => ({
+          id: newId('var'),
+          label: v.label,
+          weight: v.weight,
+          messages: v.messages,
+        })),
         createdAt: now,
         updatedAt: now,
       };
       await deps.templates.insert(template);
-      await deps.auditService.record(principal(res), 'prompt_template.created', { type: 'prompt_template', id: template.id });
+      await deps.auditService.record(principal(res), 'prompt_template.created', {
+        type: 'prompt_template',
+        id: template.id,
+      });
       return template;
     }),
 
@@ -138,9 +164,15 @@ export function aiController(deps: AiDeps) {
     runEval: wrap(async (req, res) => {
       const parsed = evalSchema.safeParse(req.body);
       if (!parsed.success) throw new InvalidRequestError('targets: [{ provider, model }] required');
-      assertProvidersAllowed(principal(res), parsed.data.targets.map((t) => t.provider));
+      assertProvidersAllowed(
+        principal(res),
+        parsed.data.targets.map((t) => t.provider),
+      );
       const cards = await deps.evalService.run(org(res), parsed.data.targets);
-      await deps.auditService.record(principal(res), 'eval.run', { type: 'eval', id: cards[0]?.runId ?? 'run' });
+      await deps.auditService.record(principal(res), 'eval.run', {
+        type: 'eval',
+        id: cards[0]?.runId ?? 'run',
+      });
       return cards;
     }),
 
@@ -159,7 +191,10 @@ export function aiController(deps: AiDeps) {
     compare: wrap(async (req, res) => {
       const parsed = compareSchema.safeParse(req.body);
       if (!parsed.success) throw new InvalidRequestError(issuesOf(parsed.error));
-      assertProvidersAllowed(principal(res), parsed.data.targets.map((t) => t.provider));
+      assertProvidersAllowed(
+        principal(res),
+        parsed.data.targets.map((t) => t.provider),
+      );
       const result = await deps.comparison.compare(parsed.data, principal(res).allowedProviders);
       await deps.auditService.record(principal(res), 'compare.run', {
         type: 'compare',

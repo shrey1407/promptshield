@@ -20,7 +20,12 @@ const user = (patch: Partial<User> = {}): User => ({
 
 /** A session token as AuthService mints it at login (role baked in at that moment). */
 const sessionToken = (claims: Record<string, unknown> = {}) =>
-  signJwt({ org: 'org_1', project: 'proj_1', sub: 'user_1', role: 'admin', ...claims }, SECRET, 12 * 3600, now);
+  signJwt(
+    { org: 'org_1', project: 'proj_1', sub: 'user_1', role: 'admin', ...claims },
+    SECRET,
+    12 * 3600,
+    now,
+  );
 
 async function setup(...seed: User[]) {
   const users = new InMemoryUserRepository();
@@ -77,7 +82,12 @@ describe('JwtAuthStrategy — a session follows the live user record', () => {
   it("doesn't look anyone up for a token that fails verification", async () => {
     const { users, strategy } = await setup(user());
     const findById = vi.spyOn(users, 'findById');
-    const forged = signJwt({ org: 'org_1', sub: 'user_1', role: 'owner' }, 'not-the-secret', 3600, now);
+    const forged = signJwt(
+      { org: 'org_1', sub: 'user_1', role: 'owner' },
+      'not-the-secret',
+      3600,
+      now,
+    );
     expect(await strategy.authenticate(forged)).toBeNull();
     expect(findById).not.toHaveBeenCalled();
   });

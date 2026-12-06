@@ -27,7 +27,11 @@ class FakeEmbedder extends BaseAdapter {
   readonly name = 'embedder';
   capabilities = { chat: false, stream: false, embeddings: true };
   protected models: ModelDescriptor[] = [
-    { id: 'emb-priced', contextWindow: 8000, pricing: { inputPer1kMicros: 1000, outputPer1kMicros: 0, currency: 'USD' } },
+    {
+      id: 'emb-priced',
+      contextWindow: 8000,
+      pricing: { inputPer1kMicros: 1000, outputPer1kMicros: 0, currency: 'USD' },
+    },
   ];
   calls = 0;
   fail = false;
@@ -77,7 +81,13 @@ async function build(b?: Budget) {
   const repo = new InMemoryBudgetRepository();
   if (b) await repo.insert(b);
   const spend = new InMemorySpendStore();
-  const logger = { debug() {}, info() {}, warn: vi.fn(), error() {}, child: () => logger } as unknown as Logger;
+  const logger = {
+    debug() {},
+    info() {},
+    warn: vi.fn(),
+    error() {},
+    child: () => logger,
+  } as unknown as Logger;
   const svc = new EmbeddingsService({
     registry,
     credentials: { resolve: async () => ({}) },
@@ -88,9 +98,15 @@ async function build(b?: Budget) {
     clock,
   });
   const embed = (model = 'emb-priced') =>
-    svc.embed(principal, { provider: 'embedder', model, input: ['hello world'] }, 'c1', clock.now().getTime());
+    svc.embed(
+      principal,
+      { provider: 'embedder', model, input: ['hello world'] },
+      'c1',
+      clock.now().getTime(),
+    );
   const spent = () => spend.get(`budget:b1:${DAY}`);
-  const payloadOf = <P>(name: string) => events.find((e) => e.name === name)?.payload as P | undefined;
+  const payloadOf = <P>(name: string) =>
+    events.find((e) => e.name === name)?.payload as P | undefined;
   return { adapter, embed, spent, events, logger, payloadOf };
 }
 
@@ -127,7 +143,9 @@ describe('EmbeddingsService budgets', () => {
     const { embed, events, logger } = await build();
     await embed('emb-unpriced');
     await embed('emb-unpriced');
-    const completed = events.filter((e) => e.name === 'request.completed').map((e) => e.payload as RequestCompletedPayload);
+    const completed = events
+      .filter((e) => e.name === 'request.completed')
+      .map((e) => e.payload as RequestCompletedPayload);
     expect(completed.map((p) => p.pricingUnknown)).toEqual([true, true]);
     expect(logger.warn).toHaveBeenCalledTimes(1);
 

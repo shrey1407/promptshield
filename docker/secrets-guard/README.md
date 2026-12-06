@@ -30,9 +30,12 @@ SECURITY_SECRETS=true
 ```bash
 curl -s localhost:8093/health
 curl -s -X POST localhost:8093/scan -H 'content-type: application/json' \
-  -d '{"text":"token ghp_1234567890abcdefghijklmnopqrstuvwxyz and stripe sk_live_abc..."}'
-# -> {"findings":[{"rule":"github-pat","start":6,"end":46}, ...]}
+  -d '{"text":"deploy with token ghp_<36 random characters>"}'
+# -> {"findings":[{"rule":"github-pat","start":18,"end":58,"match":"ghp_…"}]}
 ```
+
+Gitleaks (8.30) skips obvious placeholders such as `ghp_1234567890abcdef…` or alphabet runs to cut
+false positives, so test with a realistic random value (e.g. `ghp_` + 36 random alphanumerics).
 
 ## Custom rules
 

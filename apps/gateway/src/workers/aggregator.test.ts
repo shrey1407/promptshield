@@ -16,7 +16,12 @@ import { registerAggregator } from './aggregator';
 const silent: Logger = { debug() {}, info() {}, warn() {}, error() {}, child: () => silent };
 const AT = Date.parse('2026-03-15T12:00:00Z');
 
-const tenant = { organizationId: 'org_1', projectId: 'proj_1', apiKeyId: 'key_1', userId: 'user_1' };
+const tenant = {
+  organizationId: 'org_1',
+  projectId: 'proj_1',
+  apiKeyId: 'key_1',
+  userId: 'user_1',
+};
 
 const completed = (correlationId = 'corr_1'): DomainEvent =>
   makeEvent<RequestCompletedPayload>(
@@ -79,7 +84,10 @@ describe('aggregator — at-least-once delivery, each request counted once', () 
   beforeEach(() => {
     rollups = new SpyRollups();
     const handlers = new Map<EventName, EventHandler>();
-    const bus: EventBus = { publish: async () => undefined, subscribe: (name, h) => void handlers.set(name, h) };
+    const bus: EventBus = {
+      publish: async () => undefined,
+      subscribe: (name, h) => void handlers.set(name, h),
+    };
     registerAggregator(bus, rollups, silent);
     deliver = async (event) => handlers.get(event.name)!(event);
   });
@@ -140,6 +148,11 @@ describe('aggregator — at-least-once delivery, each request counted once', () 
         'corr_3',
       ),
     );
-    expect(await totals(rollups, 'day')).toEqual({ requests: 3, errorCount: 1, costMicros: 600, latencySumMs: 90 });
+    expect(await totals(rollups, 'day')).toEqual({
+      requests: 3,
+      errorCount: 1,
+      costMicros: 600,
+      latencySumMs: 90,
+    });
   });
 });

@@ -8,7 +8,11 @@ import { promisify } from 'node:util';
 
 // Async scrypt runs on libuv's threadpool. The sync variant blocked the event loop (~30 ms per
 // login), so a burst of login attempts stalled every in-flight request.
-const scryptAsync = promisify(scrypt) as (password: string, salt: string, keylen: number) => Promise<Buffer>;
+const scryptAsync = promisify(scrypt) as (
+  password: string,
+  salt: string,
+  keylen: number,
+) => Promise<Buffer>;
 
 /** Hash a password as "scrypt:<saltHex>:<hashHex>". */
 export async function hashPassword(password: string): Promise<string> {
@@ -30,7 +34,12 @@ export async function verifyPassword(password: string, stored?: string | null): 
 const b64url = (obj: unknown): string => Buffer.from(JSON.stringify(obj)).toString('base64url');
 
 /** Sign an HS256 JWT. `ttlSeconds` sets `exp`. Claims match JwtAuthStrategy (org/sub/role/…). */
-export function signJwt(claims: Record<string, unknown>, secret: string, ttlSeconds: number, nowMs: number): string {
+export function signJwt(
+  claims: Record<string, unknown>,
+  secret: string,
+  ttlSeconds: number,
+  nowMs: number,
+): string {
   const iat = Math.floor(nowMs / 1000);
   const header = b64url({ alg: 'HS256', typ: 'JWT' });
   const payload = b64url({ ...claims, iat, exp: iat + ttlSeconds });

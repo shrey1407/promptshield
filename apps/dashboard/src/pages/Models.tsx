@@ -36,10 +36,20 @@ export function Models() {
 
   const loading = isAll ? catalog.isLoading : live.isLoading;
   const error = isAll ? catalog.error : live.error;
-  const source = isAll ? 'catalog' : live.data?.source ?? '';
+  const source = isAll ? 'catalog' : (live.data?.source ?? '');
   const rows: Row[] = isAll
-    ? (catalog.data?.data ?? []).map((m) => ({ id: m.id, provider: m.provider, context_window: m.context_window, pricing: m.pricing }))
-    : (live.data?.models ?? []).map((m) => ({ id: m.id, provider: activeProvider, context_window: m.context_window, pricing: m.pricing }));
+    ? (catalog.data?.data ?? []).map((m) => ({
+        id: m.id,
+        provider: m.provider,
+        context_window: m.context_window,
+        pricing: m.pricing,
+      }))
+    : (live.data?.models ?? []).map((m) => ({
+        id: m.id,
+        provider: activeProvider,
+        context_window: m.context_window,
+        pricing: m.pricing,
+      }));
 
   const providerNames = (meta.data?.providers ?? []).map((p) => p.name);
 
@@ -55,9 +65,18 @@ export function Models() {
                 {rows.length} · {source}
               </Badge>
             )}
-            <select value={activeProvider} onChange={(e) => setProvider(e.target.value)} aria-label="Provider" className="field">
+            <select
+              value={activeProvider}
+              onChange={(e) => setProvider(e.target.value)}
+              aria-label="Provider"
+              className="field"
+            >
               <option value="all">all (catalog)</option>
-              {providerNames.map((p) => <option key={p} value={p}>{p}</option>)}
+              {providerNames.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
             </select>
           </div>
         }
@@ -80,12 +99,21 @@ export function Models() {
               </thead>
               <tbody className="text-ink-2">
                 {rows.map((m) => (
-                  <tr key={`${m.provider}:${m.id}`} className="border-t border-line transition hover:bg-surface-hover">
+                  <tr
+                    key={`${m.provider}:${m.id}`}
+                    className="border-t border-line transition hover:bg-surface-hover"
+                  >
                     <td className="py-2.5 font-mono text-[12.5px] text-ink">{m.id}</td>
                     <td className="py-2.5">{m.provider}</td>
-                    <td className="py-2.5 text-right tnum">{m.context_window ? m.context_window.toLocaleString() : '—'}</td>
-                    <td className="py-2.5 text-right tnum">{per1k(m.pricing?.input_per_1k_micros)}</td>
-                    <td className="py-2.5 text-right tnum">{per1k(m.pricing?.output_per_1k_micros)}</td>
+                    <td className="py-2.5 text-right tnum">
+                      {m.context_window ? m.context_window.toLocaleString() : '—'}
+                    </td>
+                    <td className="py-2.5 text-right tnum">
+                      {per1k(m.pricing?.input_per_1k_micros)}
+                    </td>
+                    <td className="py-2.5 text-right tnum">
+                      {per1k(m.pricing?.output_per_1k_micros)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

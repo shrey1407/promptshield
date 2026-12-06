@@ -4,7 +4,7 @@ import { api, errorMessage } from '../../lib/api';
 import type { UserItem } from '../../lib/types';
 import { grantableRoles, outranks, type Role } from '../../lib/roles';
 import { Card, QueryState } from '../../components/ui';
-import { useAuth } from '../../components/AuthGate';
+import { useAuth } from '../../components/auth-context';
 
 export function TeamCard() {
   const qc = useQueryClient();
@@ -33,8 +33,8 @@ export function TeamCard() {
   return (
     <Card title="Team — dashboard users">
       <p className="mb-4 text-sm text-ink-2">
-        People who can log into this dashboard. Admins add teammates here (no open sign-up on an infra gateway).
-        A user’s role can’t exceed yours.
+        People who can log into this dashboard. Admins add teammates here (no open sign-up on an
+        infra gateway). A user’s role can’t exceed yours.
       </p>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="space-y-3">
@@ -58,7 +58,12 @@ export function TeamCard() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="New user's role" className="field">
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as Role)}
+              aria-label="New user's role"
+              className="field"
+            >
               {grantableRoles(user.role).map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -73,7 +78,11 @@ export function TeamCard() {
               {create.isPending ? 'Adding…' : 'Add user'}
             </button>
           </div>
-          {create.isError && <div role="alert" className="text-xs text-serious">{errorMessage(create.error)}</div>}
+          {create.isError && (
+            <div role="alert" className="text-xs text-serious">
+              {errorMessage(create.error)}
+            </div>
+          )}
         </div>
 
         <div>
@@ -88,9 +97,12 @@ export function TeamCard() {
                   // You can't remove yourself, and the gateway refuses to remove someone who outranks you.
                   canRemove={u.id !== user.id && !outranks(u.role, user.role)}
                   busy={remove.isPending && remove.variables === u.id}
-                  error={remove.isError && remove.variables === u.id ? errorMessage(remove.error) : null}
+                  error={
+                    remove.isError && remove.variables === u.id ? errorMessage(remove.error) : null
+                  }
                   onRemove={() => {
-                    if (confirm(`Remove ${u.email}? They can no longer sign in.`)) remove.mutate(u.id);
+                    if (confirm(`Remove ${u.email}? They can no longer sign in.`))
+                      remove.mutate(u.id);
                   }}
                 />
               ))}
@@ -128,7 +140,11 @@ function UserRow({
           <div className="text-[10px] uppercase tracking-wide text-ink-3">{u.role}</div>
         </div>
         {canRemove && (
-          <button onClick={onRemove} disabled={busy} className="text-xs text-serious hover:underline disabled:opacity-50">
+          <button
+            onClick={onRemove}
+            disabled={busy}
+            className="text-xs text-serious hover:underline disabled:opacity-50"
+          >
             {busy ? 'Removing…' : 'Remove'}
           </button>
         )}

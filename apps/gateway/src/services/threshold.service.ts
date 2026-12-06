@@ -33,9 +33,23 @@ export type FeedbackLabel = SecurityFeedbackLabel;
 
 /** Categories we must not learn to miss — the learned threshold is capped low so it stays sensitive. */
 const HIGH_RISK: ReadonlySet<SecurityCategory> = new Set<SecurityCategory>([
-  'api_key', 'jwt', 'password', 'secret', 'private_key', 'connection_string',
-  'credit_card', 'iban', 'bank_account', 'cvv', 'crypto_wallet',
-  'aadhaar', 'pan', 'ssn', 'national_id', 'tax_id', 'passport',
+  'api_key',
+  'jwt',
+  'password',
+  'secret',
+  'private_key',
+  'connection_string',
+  'credit_card',
+  'iban',
+  'bank_account',
+  'cvv',
+  'crypto_wallet',
+  'aadhaar',
+  'pan',
+  'ssn',
+  'national_id',
+  'tax_id',
+  'passport',
 ]);
 
 const T_MIN = 0.2;

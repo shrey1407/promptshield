@@ -20,10 +20,7 @@ export class PromptAnalyzer {
     const hasInjection = detections.some((d) => d.category === 'prompt_injection');
     const highCount = detections.filter((d) => d.severity === 'high').length;
 
-    const risk = Math.min(
-      1,
-      (hasInjection ? 0.6 : 0) + highCount * 0.2 + labels.length * 0.05,
-    );
+    const risk = Math.min(1, (hasInjection ? 0.6 : 0) + highCount * 0.2 + labels.length * 0.05);
     const recommendation = risk >= 0.6 ? 'block' : risk >= 0.3 ? 'review' : 'allow';
     return { riskScore: Number(risk.toFixed(2)), labels, recommendation };
   }

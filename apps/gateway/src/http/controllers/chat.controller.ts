@@ -89,7 +89,11 @@ export function chatController(
 }
 
 /** Pre-first-token failures reject from openChatStream (→ the caller's next(err), real status). */
-async function streamResponse(chat: ChatService, ctx: RequestContext, res: Response): Promise<void> {
+async function streamResponse(
+  chat: ChatService,
+  ctx: RequestContext,
+  res: Response,
+): Promise<void> {
   const stream = await openChatStream(chat, ctx, res);
   startSse(res);
   try {
@@ -109,7 +113,12 @@ async function streamResponse(chat: ChatService, ctx: RequestContext, res: Respo
   }
 }
 
-function usageDto(usage: { promptTokens: number; completionTokens: number; totalTokens: number; estimated?: boolean }) {
+function usageDto(usage: {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimated?: boolean;
+}) {
   return {
     prompt_tokens: usage.promptTokens,
     completion_tokens: usage.completionTokens,

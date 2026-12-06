@@ -24,9 +24,29 @@ async function categories(text: string): Promise<string[]> {
 
 // Verhoeff-valid 12-digit Aadhaar generated from an 11-digit base.
 function aadhaar(): string {
-  const D = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
-  const P = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
-  const INV = [0,4,3,2,1,5,6,7,8,9];
+  const D = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+    [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+    [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+  ];
+  const P = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+  ];
+  const INV = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9];
   const base = '23412341234';
   let c = 0;
   const rev = base.split('').reverse();
@@ -75,7 +95,9 @@ describe('security detectors — secrets', () => {
   });
 
   it('detects a DB connection string', async () => {
-    expect(await categories('postgres://admin:secretpw@db.host:5432/app')).toContain('connection_string');
+    expect(await categories('postgres://admin:secretpw@db.host:5432/app')).toContain(
+      'connection_string',
+    );
   });
 });
 
@@ -129,7 +151,9 @@ describe('redaction confidence gate', () => {
 describe('linear-time detectors (ReDoS regression)', () => {
   it('still detects emails and JWTs after the linear-time rewrite', async () => {
     expect(await categories('mail jane.doe+news@sub.example.co.uk today')).toContain('email');
-    expect(await categories('bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl')).toContain('jwt');
+    expect(await categories('bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl')).toContain(
+      'jwt',
+    );
   });
 
   // Before the fix these took seconds on ~100 KB (email ≈ 6 s, "eyJ-"-runs ≈ 1.5 s) and grew

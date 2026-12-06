@@ -40,11 +40,15 @@ describe('authenticate', () => {
   });
 
   it('prefers Bearer when both headers are present', () => {
-    expect(extractToken(reqWith({ authorization: 'Bearer psk_a', 'x-api-key': 'psk_b' }))).toBe('psk_a');
+    expect(extractToken(reqWith({ authorization: 'Bearer psk_a', 'x-api-key': 'psk_b' }))).toBe(
+      'psk_a',
+    );
   });
 
   it('falls back to x-api-key when Authorization is not a Bearer token', () => {
-    expect(extractToken(reqWith({ authorization: 'Basic abc', 'x-api-key': 'psk_b' }))).toBe('psk_b');
+    expect(extractToken(reqWith({ authorization: 'Basic abc', 'x-api-key': 'psk_b' }))).toBe(
+      'psk_b',
+    );
   });
 
   it('rejects a missing token', async () => {

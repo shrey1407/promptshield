@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HttpPiiNerDetector } from './pii-ner-detector';
 
 /** Stub the sidecar's POST /detect response. */
-function stubSidecar(entities: Array<{ label: string; text: string; start: number; end: number; score: number }>) {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ entities }), { status: 200 })));
+function stubSidecar(
+  entities: Array<{ label: string; text: string; start: number; end: number; score: number }>,
+) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ entities }), { status: 200 })),
+  );
 }
 
 afterEach(() => vi.unstubAllGlobals());

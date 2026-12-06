@@ -1,5 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
-import { type AuthPrincipal, type Role, ForbiddenError, roleAllows, UnauthorizedError } from '@promptshield/core';
+import {
+  type AuthPrincipal,
+  type Role,
+  ForbiddenError,
+  roleAllows,
+  UnauthorizedError,
+} from '@promptshield/core';
 
 /** Require at least `min` role (owner > admin > member > viewer). See docs/15-development-plan.md (P4.5). */
 export function requireRole(min: Role) {

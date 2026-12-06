@@ -17,7 +17,11 @@ import { usdFromMicros } from '../utils/money';
 
 const THROTTLE_SECONDS = 300;
 
-export function registerAlertEngine(events: EventBus, alerts: AlertRepository, logger: Logger): void {
+export function registerAlertEngine(
+  events: EventBus,
+  alerts: AlertRepository,
+  logger: Logger,
+): void {
   const fire = async (event: DomainEvent, input: AlertInput): Promise<void> => {
     try {
       const { alert, fired } = await alerts.record(input, THROTTLE_SECONDS);
@@ -30,7 +34,9 @@ export function registerAlertEngine(events: EventBus, alerts: AlertRepository, l
         message: alert.message,
         context: alert.context,
       };
-      await events.publish(makeEvent('alert.triggered', alert.organizationId, payload, event.occurredAt));
+      await events.publish(
+        makeEvent('alert.triggered', alert.organizationId, payload, event.occurredAt),
+      );
     } catch (err) {
       logger.error({ err, type: input.type }, 'alert-engine failed');
     }
@@ -62,7 +68,8 @@ export function registerAlertEngine(events: EventBus, alerts: AlertRepository, l
 
   events.subscribe('security.violation', (e) => {
     const p = e.payload as SecurityViolationPayload;
-    const severity = p.severity === 'high' ? 'critical' : p.severity === 'medium' ? 'warning' : 'info';
+    const severity =
+      p.severity === 'high' ? 'critical' : p.severity === 'medium' ? 'warning' : 'info';
     const cats = p.categories.map((c) => c.category).join(', ');
     return fire(e, {
       organizationId: p.organizationId,

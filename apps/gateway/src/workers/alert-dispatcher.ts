@@ -37,9 +37,13 @@ export function registerAlertDispatcher(
     };
     void alerts; // reserved for future enrichment
     await Promise.all(
-      channels.all().map((c) =>
-        c.send(alert).catch((err) => logger.warn({ err, channel: c.name }, 'alert channel failed')),
-      ),
+      channels
+        .all()
+        .map((c) =>
+          c
+            .send(alert)
+            .catch((err) => logger.warn({ err, channel: c.name }, 'alert channel failed')),
+        ),
     );
   });
 }

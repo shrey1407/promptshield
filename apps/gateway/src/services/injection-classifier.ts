@@ -60,7 +60,11 @@ export class LlmInjectionClassifier implements InjectionClassifier {
           ],
           params: { temperature: 0, maxTokens: 40 },
         },
-        { credential, signal: signal ?? AbortSignal.timeout(this.timeoutMs), correlationId: 'injguard' },
+        {
+          credential,
+          signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+          correlationId: 'injguard',
+        },
       );
 
       const out = res.message.content.trim();
@@ -117,7 +121,8 @@ function parseClassifierResponse(data: unknown, threshold: number): InjectionVer
   const d = data as Record<string, unknown>;
 
   // Generic explicit shapes: { injection: bool } or { flagged: bool } or { score: number }.
-  if (typeof d?.injection === 'boolean') return { injection: d.injection, score: (d.score as number) ?? (d.injection ? 1 : 0) };
+  if (typeof d?.injection === 'boolean')
+    return { injection: d.injection, score: (d.score as number) ?? (d.injection ? 1 : 0) };
   if (typeof d?.flagged === 'boolean') {
     const s = maxScore(d.category_scores) || (d.flagged ? 1 : 0);
     return { injection: d.flagged || s >= threshold, score: s };
@@ -128,14 +133,21 @@ function parseClassifierResponse(data: unknown, threshold: number): InjectionVer
   if (Array.isArray(results) && results[0]) {
     const r = results[0];
     const s = maxScore(r.category_scores);
-    if (typeof r.flagged === 'boolean' || s > 0) return { injection: Boolean(r.flagged) || s >= threshold, score: s };
+    if (typeof r.flagged === 'boolean' || s > 0)
+      return { injection: Boolean(r.flagged) || s >= threshold, score: s };
   }
 
   // HuggingFace text-classification: [{label,score},…] or nested [[…]].
-  const arr = Array.isArray(data) ? (Array.isArray((data as unknown[])[0]) ? (data as Labeled[][])[0] : (data as Labeled[])) : null;
+  const arr = Array.isArray(data)
+    ? Array.isArray((data as unknown[])[0])
+      ? (data as Labeled[][])[0]
+      : (data as Labeled[])
+    : null;
   if (arr && arr.length) {
     const bad = arr
-      .filter((x) => /inject|jailbreak|malicious|unsafe|harmful|label_1/i.test(String(x.label ?? '')))
+      .filter((x) =>
+        /inject|jailbreak|malicious|unsafe|harmful|label_1/i.test(String(x.label ?? '')),
+      )
       .map((x) => x.score ?? 0);
     const s = bad.length ? Math.max(...bad) : 0;
     return { injection: s >= threshold, score: s };

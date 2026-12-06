@@ -11,8 +11,10 @@ const PATHS: Record<string, string> = {
   labs: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9',
   logs: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   settings: 'M4 6h11M4 12h4M4 18h9M18 4v4M9 10v4M15 16v4',
-  start: 'M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2a2.6 2.6 0 0 0-3-3zM12 15l-3-3a13 13 0 0 1 8-9c2.5 0 4 1.5 4 4a13 13 0 0 1-9 8zM15 9h.01',
-  playground: 'M8 9l3 3-3 3M13 15h3M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
+  start:
+    'M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2a2.6 2.6 0 0 0-3-3zM12 15l-3-3a13 13 0 0 1 8-9c2.5 0 4 1.5 4 4a13 13 0 0 1-9 8zM15 9h.01',
+  playground:
+    'M8 9l3 3-3 3M13 15h3M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
   models: 'M12 2l8 4.5v9L12 20l-8-4.5v-9zM12 2v18M4 6.5l8 4.5 8-4.5',
   compare: 'M5 20V11M12 20V4M19 20V8M3 20h18',
   keys: 'M15 7a4 4 0 1 1-3.9 5H8v3H5v3H2v-3.5L9.1 10A4 4 0 0 1 15 7zM16.5 8.5h.01',
@@ -61,7 +63,14 @@ export function ShieldMark({ className = '' }: { className?: string }) {
         stroke={`url(#${id})`}
         strokeWidth="1.6"
       />
-      <path d="M8.5 12.2l2.4 2.4 4.6-5" fill="none" stroke={`url(#${id})`} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M8.5 12.2l2.4 2.4 4.6-5"
+        fill="none"
+        stroke={`url(#${id})`}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

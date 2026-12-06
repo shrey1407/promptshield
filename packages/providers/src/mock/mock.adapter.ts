@@ -30,7 +30,11 @@ export class MockAdapter extends BaseAdapter {
     _ctx: AdapterContext,
   ): Promise<NormalizedChatResponse> {
     const content = this.reply(req);
-    return { message: { role: 'assistant', content }, usage: this.usage(req, content), finishReason: 'stop' };
+    return {
+      message: { role: 'assistant', content },
+      usage: this.usage(req, content),
+      finishReason: 'stop',
+    };
   }
 
   async *stream(req: NormalizedChatRequest, _ctx: AdapterContext): AsyncGenerator<NormalizedChunk> {

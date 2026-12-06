@@ -40,9 +40,14 @@ export class TemplateService {
     if (template.variants.length === 0) {
       throw new InvalidRequestError(`prompt template '${templateId}' has no variants`);
     }
-    const point = endUserId ? (hash(`${endUserId}:${templateId}`) % 100_000) / 100_000 : this.random();
+    const point = endUserId
+      ? (hash(`${endUserId}:${templateId}`) % 100_000) / 100_000
+      : this.random();
     const variant = pickVariant(template, point);
-    const messages = variant.messages.map((m) => ({ ...m, content: interpolate(m.content, variables) }));
+    const messages = variant.messages.map((m) => ({
+      ...m,
+      content: interpolate(m.content, variables),
+    }));
     return { messages, variantId: variant.id, variantLabel: variant.label };
   }
 }
@@ -51,7 +56,9 @@ export class TemplateService {
 function pickVariant(template: PromptTemplate, point: number): PromptVariant {
   const live = template.variants.filter((v) => Number.isFinite(v.weight) && v.weight > 0);
   if (live.length === 0) {
-    throw new InvalidRequestError(`prompt template '${template.id}' has no active variants (every weight is 0)`);
+    throw new InvalidRequestError(
+      `prompt template '${template.id}' has no active variants (every weight is 0)`,
+    );
   }
   const total = live.reduce((s, v) => s + v.weight, 0);
   let acc = 0;

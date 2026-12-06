@@ -4,7 +4,7 @@ import { api, errorMessage } from '../lib/api';
 import type { ApiKeyItem, CreatedApiKey } from '../lib/types';
 import { grantableRoles, outranks, type Role } from '../lib/roles';
 import { Badge, Card, PageHeader, QueryState } from '../components/ui';
-import { useAuth } from '../components/AuthGate';
+import { useAuth } from '../components/auth-context';
 
 const SCOPES = ['chat', 'embeddings', 'completions'] as const;
 
@@ -52,20 +52,41 @@ export function ApiKeys() {
           <div className="space-y-3">
             <label className="block">
               <span className="mb-1 block text-xs text-ink-3">Name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. web-app-prod" className="field w-full" />
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. web-app-prod"
+                className="field w-full"
+              />
             </label>
             <label className="block">
               <span className="mb-1 block text-xs text-ink-3">Role</span>
-              <select value={role} onChange={(e) => setRole(e.target.value as Role)} className="field w-full">
-                {grantableRoles(user.role).map((r) => <option key={r} value={r}>{r}</option>)}
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as Role)}
+                className="field w-full"
+              >
+                {grantableRoles(user.role).map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
               </select>
             </label>
             <fieldset>
               <legend className="mb-1 block text-xs text-ink-3">Scopes</legend>
               <div className="flex flex-wrap gap-3">
                 {SCOPES.map((s) => (
-                  <label key={s} className="flex cursor-pointer items-center gap-1.5 text-sm text-ink-2">
-                    <input type="checkbox" checked={scopes.includes(s)} onChange={() => toggleScope(s)} /> {s}
+                  <label
+                    key={s}
+                    className="flex cursor-pointer items-center gap-1.5 text-sm text-ink-2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={scopes.includes(s)}
+                      onChange={() => toggleScope(s)}
+                    />{' '}
+                    {s}
                   </label>
                 ))}
               </div>
@@ -77,8 +98,15 @@ export function ApiKeys() {
             >
               {create.isPending ? 'Creating…' : 'Create key'}
             </button>
-            {create.isError && <div role="alert" className="text-xs text-serious">{errorMessage(create.error)}</div>}
-            <p className="text-[11px] text-ink-3">A key can’t be granted a higher role than yours. The gateway holds provider keys — this key only authorizes calls to PromptShield.</p>
+            {create.isError && (
+              <div role="alert" className="text-xs text-serious">
+                {errorMessage(create.error)}
+              </div>
+            )}
+            <p className="text-[11px] text-ink-3">
+              A key can’t be granted a higher role than yours. The gateway holds provider keys —
+              this key only authorizes calls to PromptShield.
+            </p>
           </div>
         </Card>
 
@@ -95,7 +123,9 @@ export function ApiKeys() {
                     <th className="pb-2 font-medium">Role</th>
                     <th className="pb-2 font-medium">Scopes</th>
                     <th className="pb-2 font-medium">Status</th>
-                    <th className="pb-2 text-right font-medium"><span className="sr-only">Actions</span></th>
+                    <th className="pb-2 text-right font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="text-ink-2">
@@ -106,9 +136,18 @@ export function ApiKeys() {
                       // The gateway refuses to revoke a key whose role outranks yours, so don't offer it.
                       canRevoke={k.status === 'active' && !outranks(k.role, user.role)}
                       busy={revoke.isPending && revoke.variables === k.id}
-                      error={revoke.isError && revoke.variables === k.id ? errorMessage(revoke.error) : null}
+                      error={
+                        revoke.isError && revoke.variables === k.id
+                          ? errorMessage(revoke.error)
+                          : null
+                      }
                       onRevoke={() => {
-                        if (confirm(`Revoke “${k.name}”? Apps using it will stop working within ~30s.`)) revoke.mutate(k.id);
+                        if (
+                          confirm(
+                            `Revoke “${k.name}”? Apps using it will stop working within ~30s.`,
+                          )
+                        )
+                          revoke.mutate(k.id);
                       }}
                     />
                   ))}
@@ -142,11 +181,17 @@ function KeyRow({
       <td className="py-2.5">{k.role}</td>
       <td className="py-2.5 text-xs">{k.scopes.join(', ')}</td>
       <td className="py-2.5">
-        <Badge tone={k.status === 'active' ? 'good' : 'neutral'} dot={false}>{k.status}</Badge>
+        <Badge tone={k.status === 'active' ? 'good' : 'neutral'} dot={false}>
+          {k.status}
+        </Badge>
       </td>
       <td className="py-2.5 text-right">
         {canRevoke && (
-          <button onClick={onRevoke} disabled={busy} className="text-xs text-serious hover:underline disabled:opacity-50">
+          <button
+            onClick={onRevoke}
+            disabled={busy}
+            className="text-xs text-serious hover:underline disabled:opacity-50"
+          >
             {busy ? 'Revoking…' : 'Revoke'}
           </button>
         )}
@@ -179,9 +224,17 @@ function SecretReveal({ created, onDismiss }: { created: CreatedApiKey; onDismis
   };
 
   return (
-    <div className="mb-4 rounded-xl border p-4" style={{ borderColor: 'rgba(12,163,12,0.4)', background: 'rgba(12,163,12,0.06)' }}>
-      <div className="text-sm font-semibold text-ink">Key “{created.apiKey.name}” created — copy it now</div>
-      <div className="mt-1 text-xs text-ink-2">This secret is shown once and never stored in the clear. If you lose it, revoke and create a new one.</div>
+    <div
+      className="mb-4 rounded-xl border p-4"
+      style={{ borderColor: 'rgba(12,163,12,0.4)', background: 'rgba(12,163,12,0.06)' }}
+    >
+      <div className="text-sm font-semibold text-ink">
+        Key “{created.apiKey.name}” created — copy it now
+      </div>
+      <div className="mt-1 text-xs text-ink-2">
+        This secret is shown once and never stored in the clear. If you lose it, revoke and create a
+        new one.
+      </div>
       <div className="mt-2 flex flex-wrap gap-2">
         <input
           ref={inputRef}
@@ -191,8 +244,12 @@ function SecretReveal({ created, onDismiss }: { created: CreatedApiKey; onDismis
           onFocus={(e) => e.target.select()}
           className="field min-w-0 flex-1 font-mono text-[13px]"
         />
-        <button onClick={copySecret} className="btn-primary">{copy === 'copied' ? 'Copied' : 'Copy'}</button>
-        <button onClick={onDismiss} className="btn">Dismiss</button>
+        <button onClick={copySecret} className="btn-primary">
+          {copy === 'copied' ? 'Copied' : 'Copy'}
+        </button>
+        <button onClick={onDismiss} className="btn">
+          Dismiss
+        </button>
       </div>
       {copy === 'failed' && (
         <div role="alert" className="mt-2 text-xs text-serious">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
 import type { CompareResult, CompareCandidate } from '../lib/types';
@@ -24,16 +24,19 @@ export function Compare() {
   const providers = meta.data?.providers ?? [];
   const defaultProvider = meta.data?.defaultProvider;
 
-  const [targets, setTargets] = useState<Target[]>([
+  const [rows, setTargets] = useState<Target[]>([
     { provider: '', model: '' },
     { provider: '', model: '' },
   ]);
-
-  // Row 1 starts on the gateway's default provider, which is only known once /api/meta loads.
-  useEffect(() => {
-    if (!defaultProvider) return;
-    setTargets((ts) => ts.map((t, i) => (i === 0 && !t.provider ? { ...t, provider: defaultProvider } : t)));
-  }, [defaultProvider]);
+  // Row 1 shows the gateway's default provider (known once /api/meta loads) until the user picks
+  // one — derived at render time rather than copied into state by an effect.
+  const targets = useMemo(
+    () =>
+      rows.map((t, i) =>
+        i === 0 && !t.provider && defaultProvider ? { ...t, provider: defaultProvider } : t,
+      ),
+    [rows, defaultProvider],
+  );
 
   // Live model discovery per selected provider — the provider's REAL model list (OpenRouter's ~300+
   // with a catalog fallback), not just the ~2 curated catalog entries. One query per distinct provider.
@@ -49,7 +52,10 @@ export function Compare() {
     })),
   });
   type Pricing = { inputPer1kMicros: number; outputPer1kMicros: number; currency: string };
-  const modelsByProvider: Record<string, { ids: string[]; source?: string; priceById: Record<string, Pricing> }> = {};
+  const modelsByProvider: Record<
+    string,
+    { ids: string[]; source?: string; priceById: Record<string, Pricing> }
+  > = {};
   distinctProviders.forEach((p, i) => {
     const d = liveQueries[i]?.data;
     const priceById: Record<string, Pricing> = {};
@@ -77,7 +83,9 @@ export function Compare() {
   const setTarget = (i: number, patch: Partial<Target>) =>
     setTargets((ts) => ts.map((t, j) => (j === i ? { ...t, ...patch } : t)));
   const addTarget = () =>
-    setTargets((ts) => (ts.length >= 6 ? ts : [...ts, { provider: defaultProvider ?? '', model: '' }]));
+    setTargets((ts) =>
+      ts.length >= 6 ? ts : [...ts, { provider: defaultProvider ?? '', model: '' }],
+    );
   const removeTarget = (i: number) => setTargets((ts) => ts.filter((_, j) => j !== i));
 
   const validTargets = targets.filter((t) => t.provider && t.model.trim());
@@ -101,7 +109,13 @@ export function Compare() {
         const pricing = modelsByProvider[t.provider]?.priceById[t.model.trim()];
         return { provider: t.provider, model: t.model.trim(), ...(pricing ? { pricing } : {}) };
       });
-      const res = await api.compare({ messages, targets: targetsWithPricing, samples, params: { temperature }, summarize });
+      const res = await api.compare({
+        messages,
+        targets: targetsWithPricing,
+        samples,
+        params: { temperature },
+        summarize,
+      });
       setResult(res);
     } catch (e) {
       setError(errorMessage(e));
@@ -128,7 +142,11 @@ export function Compare() {
           {!result && !error && (
             <Card>
               <StateBlock
-                label={busy ? `Running ${validTargets.length} providers × ${samples} samples…` : 'Configure targets on the right, then Run comparison.'}
+                label={
+                  busy
+                    ? `Running ${validTargets.length} providers × ${samples} samples…`
+                    : 'Configure targets on the right, then Run comparison.'
+                }
               />
             </Card>
           )}
@@ -160,7 +178,9 @@ export function Compare() {
               </details>
 
               <div>
-                <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-3">Providers to compare</div>
+                <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                  Providers to compare
+                </div>
                 <div className="space-y-2">
                   {targets.map((t, i) => {
                     const md = modelsByProvider[t.provider];
@@ -177,7 +197,8 @@ export function Compare() {
                             <option value="">provider…</option>
                             {providers.map((p) => (
                               <option key={p.name} value={p.name}>
-                                {p.name}{p.configured ? '' : ' (no key)'}
+                                {p.name}
+                                {p.configured ? '' : ' (no key)'}
                               </option>
                             ))}
                           </select>
@@ -201,7 +222,8 @@ export function Compare() {
                         </div>
                         {t.provider && md && (
                           <div className="mt-0.5 pl-[42%] text-[10px] text-ink-3">
-                            {md.ids.length} model{md.ids.length === 1 ? '' : 's'} · {md.source ?? 'catalog'}
+                            {md.ids.length} model{md.ids.length === 1 ? '' : 's'} ·{' '}
+                            {md.source ?? 'catalog'}
                           </div>
                         )}
                       </div>
@@ -227,15 +249,34 @@ export function Compare() {
 
               <div className="grid grid-cols-2 gap-3">
                 <Field label={`Samples · ${samples}`}>
-                  <input type="range" min={1} max={5} value={samples} onChange={(e) => setSamples(Number(e.target.value))} className="w-full" />
+                  <input
+                    type="range"
+                    min={1}
+                    max={5}
+                    value={samples}
+                    onChange={(e) => setSamples(Number(e.target.value))}
+                    className="w-full"
+                  />
                 </Field>
                 <Field label={`Temperature · ${temperature}`}>
-                  <input type="range" min={0} max={1} step={0.1} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} className="w-full" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.1}
+                    value={temperature}
+                    onChange={(e) => setTemperature(Number(e.target.value))}
+                    className="w-full"
+                  />
                 </Field>
               </div>
 
               <label className="flex items-center gap-2 text-xs text-ink-2">
-                <input type="checkbox" checked={summarize} onChange={(e) => setSummarize(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={summarize}
+                  onChange={(e) => setSummarize(e.target.checked)}
+                />
                 AI summary + recommendation
               </label>
 
@@ -247,8 +288,9 @@ export function Compare() {
                 {busy ? 'Running…' : `Run comparison (${validTargets.length})`}
               </button>
               <p className="text-[11px] leading-relaxed text-ink-3">
-                Runs {samples} real request{samples > 1 ? 's' : ''} per provider (bypasses cache for accurate
-                latency) — this uses provider credits. Temperature 0 keeps it a fair, repeatable contest.
+                Runs {samples} real request{samples > 1 ? 's' : ''} per provider (bypasses cache for
+                accurate latency) — this uses provider credits. Temperature 0 keeps it a fair,
+                repeatable contest.
               </p>
             </div>
           </Card>
@@ -261,7 +303,9 @@ export function Compare() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-ink-3">{label}</span>
+      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-ink-3">
+        {label}
+      </span>
       {children}
     </label>
   );
@@ -273,8 +317,16 @@ function Results({ result }: { result: CompareResult }) {
     <>
       {(winners.fastest || winners.cheapest) && (
         <div className="flex flex-wrap gap-2">
-          {winners.fastest && <Badge tone="info" dot={false}>⚡ Fastest · {winners.fastest}</Badge>}
-          {winners.cheapest && <Badge tone="good" dot={false}>💰 Cheapest · {winners.cheapest}</Badge>}
+          {winners.fastest && (
+            <Badge tone="info" dot={false}>
+              ⚡ Fastest · {winners.fastest}
+            </Badge>
+          )}
+          {winners.cheapest && (
+            <Badge tone="good" dot={false}>
+              💰 Cheapest · {winners.cheapest}
+            </Badge>
+          )}
         </div>
       )}
 
@@ -292,7 +344,12 @@ function Results({ result }: { result: CompareResult }) {
             </thead>
             <tbody className="text-ink-2">
               {results.map((c) => (
-                <Row key={ref(c)} c={c} fastest={winners.fastest === ref(c)} cheapest={winners.cheapest === ref(c)} />
+                <Row
+                  key={ref(c)}
+                  c={c}
+                  fastest={winners.fastest === ref(c)}
+                  cheapest={winners.cheapest === ref(c)}
+                />
               ))}
             </tbody>
           </table>
@@ -303,7 +360,11 @@ function Results({ result }: { result: CompareResult }) {
         <Card>
           <div className="mb-1 flex items-center gap-2">
             <h3 className="text-sm font-semibold text-ink">✨ AI summary</h3>
-            {summaryVia && <span className="text-[11px] text-ink-3">via {summaryVia.provider}/{summaryVia.model}</span>}
+            {summaryVia && (
+              <span className="text-[11px] text-ink-3">
+                via {summaryVia.provider}/{summaryVia.model}
+              </span>
+            )}
           </div>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{summary}</p>
         </Card>
@@ -311,25 +372,39 @@ function Results({ result }: { result: CompareResult }) {
 
       <Card title="Outputs (judge quality side by side)">
         <div className="grid gap-3 md:grid-cols-2">
-          {results.filter((c) => c.ok).map((c) => (
-            <div key={ref(c)} className="rounded-lg border border-line bg-surface p-3">
-              <div className="mb-1.5 text-xs font-medium text-ink">{ref(c)}</div>
-              <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-2">{c.output}</pre>
-            </div>
-          ))}
+          {results
+            .filter((c) => c.ok)
+            .map((c) => (
+              <div key={ref(c)} className="rounded-lg border border-line bg-surface p-3">
+                <div className="mb-1.5 text-xs font-medium text-ink">{ref(c)}</div>
+                <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-2">
+                  {c.output}
+                </pre>
+              </div>
+            ))}
         </div>
       </Card>
     </>
   );
 }
 
-function Row({ c, fastest, cheapest }: { c: CompareCandidate; fastest: boolean; cheapest: boolean }) {
+function Row({
+  c,
+  fastest,
+  cheapest,
+}: {
+  c: CompareCandidate;
+  fastest: boolean;
+  cheapest: boolean;
+}) {
   if (!c.ok) {
     return (
       <tr className="border-t border-line">
         <td className="py-2.5 text-ink">{ref(c)}</td>
         <td colSpan={4} className="py-2.5">
-          <Badge tone="critical" dot={false}>failed</Badge>{' '}
+          <Badge tone="critical" dot={false}>
+            failed
+          </Badge>{' '}
           <span className="text-xs text-ink-3">{c.error?.slice(0, 120)}</span>
         </td>
       </tr>
@@ -339,16 +414,27 @@ function Row({ c, fastest, cheapest }: { c: CompareCandidate; fastest: boolean; 
     <tr className="border-t border-line">
       <td className="py-2.5 text-ink">
         {ref(c)}
-        {c.error && <span className="ml-2 text-[11px] text-warning" title={c.error}>⚠ partial</span>}
+        {c.error && (
+          <span className="ml-2 text-[11px] text-warning" title={c.error}>
+            ⚠ partial
+          </span>
+        )}
       </td>
       <td className="py-2.5">
         <span className={fastest ? 'font-semibold text-good' : ''}>{ms(c.latency.avgMs)}</span>
-        <span className="ml-1 text-[11px] text-ink-3">({ms(c.latency.minMs)}–{ms(c.latency.maxMs)})</span>
+        <span className="ml-1 text-[11px] text-ink-3">
+          ({ms(c.latency.minMs)}–{ms(c.latency.maxMs)})
+        </span>
       </td>
-      <td className={`py-2.5 ${cheapest ? 'font-semibold text-good' : ''}`}>{money(c.cost.avgMicros)}</td>
+      <td className={`py-2.5 ${cheapest ? 'font-semibold text-good' : ''}`}>
+        {money(c.cost.avgMicros)}
+      </td>
       <td className="py-2.5 text-ink-2">
         {c.tokens.total}
-        <span className="text-[11px] text-ink-3"> ({c.tokens.prompt}+{c.tokens.completion})</span>
+        <span className="text-[11px] text-ink-3">
+          {' '}
+          ({c.tokens.prompt}+{c.tokens.completion})
+        </span>
       </td>
       <td className="py-2.5 text-ink-2">{c.tokensPerSec || '—'}</td>
     </tr>

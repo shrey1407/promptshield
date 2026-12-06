@@ -7,7 +7,13 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import express from 'express';
-import type { AuthPrincipal, DomainError, Logger, NormalizedChunk, RequestContext } from '@promptshield/core';
+import type {
+  AuthPrincipal,
+  DomainError,
+  Logger,
+  NormalizedChunk,
+  RequestContext,
+} from '@promptshield/core';
 import {
   BudgetExceededError,
   ForbiddenError,
@@ -23,7 +29,13 @@ import { anthropicMessagesController } from './anthropic-compat.controller';
 import { chatController } from './chat.controller';
 import { openaiChatController } from './openai-compat.controller';
 
-const noopLogger: Logger = { debug() {}, info() {}, warn() {}, error() {}, child: () => noopLogger };
+const noopLogger: Logger = {
+  debug() {},
+  info() {},
+  warn() {},
+  error() {},
+  child: () => noopLogger,
+};
 
 const principal: AuthPrincipal = {
   organizationId: 'org',
@@ -44,7 +56,11 @@ function stubChat(stream: StreamImpl): ChatService {
     handleStream: stream,
     async handle(ctx: RequestContext): Promise<ChatResult> {
       return {
-        response: { message: { role: 'assistant', content: `echo ${ctx.request.messages.at(-1)?.content}` }, usage, finishReason: 'stop' },
+        response: {
+          message: { role: 'assistant', content: `echo ${ctx.request.messages.at(-1)?.content}` },
+          usage,
+          finishReason: 'stop',
+        },
         cacheHit: false,
         usage,
         cost: { amountMicros: 0, currency: 'USD' },
@@ -109,18 +125,26 @@ describe.each(SURFACES)('streaming $path', ({ path, body }) => {
     ['allowlist', () => new ForbiddenError("api key is not allowed to use provider 'openai'"), 403],
     ['budget', () => new BudgetExceededError('daily budget exceeded'), 402],
     ['provider error', () => new ProviderError('openai responded 500', 'openai', true, 500), 502],
-    ['no candidate left', () => new ProviderUnavailableError('all streaming candidates failed'), 503],
-  ])('a pre-first-token %s gets its real HTTP status, not a 200 stream', async (_label, error, status) => {
-    const base = await serve(
-      stubChat(async function* () {
-        throw error();
-      }),
-    );
-    const res = await post(base, path, body);
-    expect(res.status).toBe(status);
-    expect(res.headers.get('content-type')).toContain('application/json');
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(error().code);
-  });
+    [
+      'no candidate left',
+      () => new ProviderUnavailableError('all streaming candidates failed'),
+      503,
+    ],
+  ])(
+    'a pre-first-token %s gets its real HTTP status, not a 200 stream',
+    async (_label, error, status) => {
+      const base = await serve(
+        // eslint-disable-next-line require-yield -- the stream fails before its first token on purpose
+        stubChat(async function* () {
+          throw error();
+        }),
+      );
+      const res = await post(base, path, body);
+      expect(res.status).toBe(status);
+      expect(res.headers.get('content-type')).toContain('application/json');
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe(error().code);
+    },
+  );
 
   it('delivers every chunk, including the one pulled before the headers', async () => {
     const base = await serve(
@@ -166,7 +190,9 @@ describe.each(SURFACES)('streaming $path', ({ path, body }) => {
         await new Promise((r) => setTimeout(r, 30));
         abortedWhileConnected.push(signal!.aborted);
         yield { delta: 'second' };
-        await new Promise<void>((r) => signal!.addEventListener('abort', () => r(), { once: true }));
+        await new Promise<void>((r) =>
+          signal!.addEventListener('abort', () => r(), { once: true }),
+        );
       }),
     );
 
@@ -180,7 +206,10 @@ describe.each(SURFACES)('streaming $path', ({ path, body }) => {
 
     client.abort();
     await expect(
-      Promise.race([aborted.then(() => 'aborted'), new Promise((r) => setTimeout(() => r('timed out'), 2000))]),
+      Promise.race([
+        aborted.then(() => 'aborted'),
+        new Promise((r) => setTimeout(() => r('timed out'), 2000)),
+      ]),
     ).resolves.toBe('aborted');
   });
 });
@@ -191,7 +220,11 @@ describe('/v1/chat prompt templates', () => {
     const templates = {
       async render(_org: string, _id: string, _vars: Record<string, string>, endUserId?: string) {
         calls.push(endUserId);
-        return { messages: [{ role: 'user' as const, content: 'rendered' }], variantId: 'a', variantLabel: 'A' };
+        return {
+          messages: [{ role: 'user' as const, content: 'rendered' }],
+          variantId: 'a',
+          variantLabel: 'A',
+        };
       },
     } as unknown as TemplateService;
     return { calls, templates };
@@ -201,7 +234,11 @@ describe('/v1/chat prompt templates', () => {
   it('assigns the A/B variant by the caller’s end user (metadata.user), never the key owner', async () => {
     const { calls, templates } = capture();
     const base = await serve(noStream, templates);
-    const res = await post(base, '/v1/chat', { model: 'mock-1', prompt_template: { id: 't1' }, metadata: { user: 'alice' } });
+    const res = await post(base, '/v1/chat', {
+      model: 'mock-1',
+      prompt_template: { id: 't1' },
+      metadata: { user: 'alice' },
+    });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { ab_variant: string }).ab_variant).toBe('A');
     expect(calls).toEqual(['alice']);

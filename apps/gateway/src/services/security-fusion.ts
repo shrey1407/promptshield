@@ -31,12 +31,17 @@ const redactFor = (t: RedactThreshold, category: SecurityCategory): number =>
   typeof t === 'function' ? t(category) : t;
 
 /** Base confidence for a regex detection that carries no model score. */
-const SEVERITY_CONFIDENCE: Record<Detection['severity'], number> = { low: 0.3, medium: 0.55, high: 0.85 };
+const SEVERITY_CONFIDENCE: Record<Detection['severity'], number> = {
+  low: 0.3,
+  medium: 0.55,
+  high: 0.85,
+};
 
 const confidenceOf = (d: Detection): number => d.confidence ?? SEVERITY_CONFIDENCE[d.severity];
 
 /** Combine independent probabilities: P(any) = 1 − Π(1 − pᵢ). */
-const noisyOr = (...ps: number[]): number => 1 - ps.reduce((acc, p) => acc * (1 - Math.max(0, Math.min(1, p))), 1);
+const noisyOr = (...ps: number[]): number =>
+  1 - ps.reduce((acc, p) => acc * (1 - Math.max(0, Math.min(1, p))), 1);
 
 interface Region {
   start: number;
@@ -129,7 +134,8 @@ export function fuseSignals(
   // Same action semantics as the non-fusion path: `log` records and never blocks (an injection
   // included); otherwise an injection past the block threshold blocks, and anything else follows
   // the policy action.
-  const decision: SecurityDecision = onViolation === 'log' ? 'log' : blocked ? 'block' : onViolation;
+  const decision: SecurityDecision =
+    onViolation === 'log' ? 'log' : blocked ? 'block' : onViolation;
   const severity = blocked || maxFused >= 0.8 ? 'high' : maxFused >= 0.55 ? 'medium' : 'low';
   const categories = [...counts.entries()].map(([category, count]) => ({ category, count }));
   const sample = redactedTexts.join(' ⏎ ').slice(0, 1000);

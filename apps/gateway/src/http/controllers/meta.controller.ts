@@ -132,15 +132,18 @@ interface LiveModel {
 
 /** Static catalog models for a provider (the fallback when live discovery is unavailable). */
 function catalogModels(registry: ProviderRegistry, provider: string): LiveModel[] {
-  return registry.create(provider, {}).listModels().map((m) => ({
-    id: m.id,
-    context_window: m.contextWindow,
-    pricing: {
-      input_per_1k_micros: m.pricing.inputPer1kMicros,
-      output_per_1k_micros: m.pricing.outputPer1kMicros,
-      currency: m.pricing.currency,
-    },
-  }));
+  return registry
+    .create(provider, {})
+    .listModels()
+    .map((m) => ({
+      id: m.id,
+      context_window: m.contextWindow,
+      pricing: {
+        input_per_1k_micros: m.pricing.inputPer1kMicros,
+        output_per_1k_micros: m.pricing.outputPer1kMicros,
+        currency: m.pricing.currency,
+      },
+    }));
 }
 
 /** OpenRouter-style per-token USD price string → per-1K-token micro-units. */
@@ -161,16 +164,25 @@ export function liveModelsController(registry: ProviderRegistry, credentials: Cr
   return async (req: Request, res: Response): Promise<void> => {
     const provider = String(req.query.provider ?? '');
     if (!provider || !registry.list().includes(provider)) {
-      res.status(400).json({ error: { message: `unknown provider '${provider}'`, code: 'INVALID_REQUEST' } });
+      res
+        .status(400)
+        .json({ error: { message: `unknown provider '${provider}'`, code: 'INVALID_REQUEST' } });
       return;
     }
 
     const def = OPENAI_COMPATIBLE_PROVIDERS.find((p) => p.name === provider);
-    const cred = await credentials.resolve(provider).catch(() => ({ apiKey: undefined, baseUrl: undefined }));
+    const cred = await credentials
+      .resolve(provider)
+      .catch(() => ({ apiKey: undefined, baseUrl: undefined }));
     const baseUrl = cred.baseUrl ?? def?.defaultBaseUrl;
 
     const fallback = (error?: string): void => {
-      res.status(200).json({ provider, source: 'catalog', ...(error ? { error } : {}), models: catalogModels(registry, provider) });
+      res.status(200).json({
+        provider,
+        source: 'catalog',
+        ...(error ? { error } : {}),
+        models: catalogModels(registry, provider),
+      });
     };
 
     // Only OpenAI-compatible providers expose a discoverable /models endpoint here.
@@ -183,7 +195,12 @@ export function liveModelsController(registry: ProviderRegistry, credentials: Cr
       });
       if (!upstream.ok) return fallback(`HTTP ${upstream.status}`);
       const body = (await upstream.json()) as {
-        data?: Array<{ id?: string; context_length?: number; context_window?: number; pricing?: { prompt?: unknown; completion?: unknown } }>;
+        data?: Array<{
+          id?: string;
+          context_length?: number;
+          context_window?: number;
+          pricing?: { prompt?: unknown; completion?: unknown };
+        }>;
       };
       const models: LiveModel[] = (body.data ?? [])
         .filter((m) => typeof m.id === 'string' && m.id)
@@ -193,7 +210,9 @@ export function liveModelsController(registry: ProviderRegistry, credentials: Cr
           return {
             id: m.id as string,
             context_window: m.context_length ?? m.context_window,
-            pricing: m.pricing ? { input_per_1k_micros: input, output_per_1k_micros: output, currency: 'USD' } : null,
+            pricing: m.pricing
+              ? { input_per_1k_micros: input, output_per_1k_micros: output, currency: 'USD' }
+              : null,
           };
         })
         .sort((a, b) => a.id.localeCompare(b.id));

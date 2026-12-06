@@ -86,7 +86,9 @@ export class ApiKeyService {
     // Same cap as create: an admin can't revoke an owner's key.
     const keyRole = existing.role ?? 'member';
     if (!roleAllows(principal.role, keyRole)) {
-      throw new ForbiddenError(`a ${principal.role} cannot revoke a key with the '${keyRole}' role`);
+      throw new ForbiddenError(
+        `a ${principal.role} cannot revoke a key with the '${keyRole}' role`,
+      );
     }
     const updated = await this.repo.update(id, { status: 'revoked' });
     // Best-effort: drop the cached principal so revocation is immediate, not TTL-bound.

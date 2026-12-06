@@ -22,7 +22,10 @@ function compress(text: string): string {
     if (deduped.length > 0 && deduped[deduped.length - 1] === line && line.trim() === '') continue;
     deduped.push(line);
   }
-  return deduped.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return deduped
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export class PromptOptimizer {

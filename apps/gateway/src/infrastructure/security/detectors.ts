@@ -31,7 +31,12 @@ class RegexDetector implements Detector {
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
       if (!this.validate || this.validate(m[0])) {
-        out.push({ category: this.category, severity: this.severity, start: m.index, end: m.index + m[0].length });
+        out.push({
+          category: this.category,
+          severity: this.severity,
+          start: m.index,
+          end: m.index + m[0].length,
+        });
       }
       if (m.index === re.lastIndex) re.lastIndex += 1; // avoid zero-width loops
     }
@@ -113,7 +118,9 @@ function ssnValid(text: string): boolean {
   const m = text.match(/(\d{3})-(\d{2})-(\d{4})/);
   if (!m) return false;
   const [, area, group, serial] = m;
-  return area !== '000' && area !== '666' && Number(area) < 900 && group !== '00' && serial !== '0000';
+  return (
+    area !== '000' && area !== '666' && Number(area) < 900 && group !== '00' && serial !== '0000'
+  );
 }
 
 /** Canada SIN — 9 digits, Luhn-valid. */
@@ -147,7 +154,8 @@ function cnpjValid(text: string): boolean {
   const d = onlyDigits(text);
   if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false;
   const calc = (len: number) => {
-    const w = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const w =
+      len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
     let s = 0;
     for (let i = 0; i < len; i += 1) s += Number(d[i]) * w[i]!;
     const r = s % 11;
@@ -296,7 +304,12 @@ class EntropyDetector implements Detector {
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
       if (shannonEntropy(m[0]) >= 4.0) {
-        out.push({ category: 'secret', severity: 'high', start: m.index, end: m.index + m[0].length });
+        out.push({
+          category: 'secret',
+          severity: 'high',
+          start: m.index,
+          end: m.index + m[0].length,
+        });
       }
     }
     return out;
@@ -338,7 +351,12 @@ class PrivateKeyDetector implements Detector {
       footer.lastIndex = h.index + h[0].length;
       const f = footer.exec(text);
       if (!f) break; // no footer after this header → no complete block can follow either
-      out.push({ category: 'private_key', severity: 'high', start: h.index, end: f.index + f[0].length });
+      out.push({
+        category: 'private_key',
+        severity: 'high',
+        start: h.index,
+        end: f.index + f[0].length,
+      });
       header.lastIndex = f.index + f[0].length;
     }
     return out;
@@ -425,7 +443,11 @@ export function registerBuiltInDetectors(registry: DetectorRegistry): void {
   );
   // Sentry DSN (public key + host + project id embeds the ingest credential).
   registry.register(
-    new RegexDetector('connection_string', /https:\/\/[0-9a-f]{32}@[A-Za-z0-9.-]+\/[0-9]+/i, 'high'),
+    new RegexDetector(
+      'connection_string',
+      /https:\/\/[0-9a-f]{32}@[A-Za-z0-9.-]+\/[0-9]+/i,
+      'high',
+    ),
   );
   // The lookbehind lets a match start only at the beginning of a token run. Without it, input like
   // "eyJ-eyJ-eyJ-…" restarts a full-run scan at every "eyJ" → quadratic time (ReDoS).
@@ -453,32 +475,56 @@ export function registerBuiltInDetectors(registry: DetectorRegistry): void {
   );
   // 13–19 digits with optional single space/hyphen separators *between* digits — never a trailing
   // separator, so redaction doesn't swallow the space after the number.
-  registry.register(new RegexDetector('credit_card', /\b\d(?:[ -]?\d){12,18}\b/, 'high', luhnValid));
-  registry.register(new RegexDetector('iban', /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/, 'high', ibanValid));
+  registry.register(
+    new RegexDetector('credit_card', /\b\d(?:[ -]?\d){12,18}\b/, 'high', luhnValid),
+  );
+  registry.register(
+    new RegexDetector('iban', /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/, 'high', ibanValid),
+  );
 
   // ── PII: national / government IDs across countries (structured → language-agnostic) ──
   // India
-  registry.register(new RegexDetector('aadhaar', /\b\d{4}\s?\d{4}\s?\d{4}\b/, 'high', aadhaarValid));
+  registry.register(
+    new RegexDetector('aadhaar', /\b\d{4}\s?\d{4}\s?\d{4}\b/, 'high', aadhaarValid),
+  );
   registry.register(new RegexDetector('pan', /\b[A-Z]{5}[0-9]{4}[A-Z]\b/, 'high'));
   registry.register(new RegexDetector('national_id', /\b[A-Z]{3}\d{7}\b/, 'medium')); // Voter EPIC
-  registry.register(new RegexDetector('tax_id', /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/, 'high')); // GSTIN
+  registry.register(
+    new RegexDetector('tax_id', /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/, 'high'),
+  ); // GSTIN
   registry.register(new RegexDetector('passport', /\b[A-PR-WY][1-9]\d\s?\d{4}[1-9]\b/, 'medium')); // India passport
   // US
   registry.register(new RegexDetector('ssn', /\b\d{3}-\d{2}-\d{4}\b/, 'high', ssnValid));
   registry.register(new RegexDetector('tax_id', /\b9\d{2}-[7-8]\d-\d{4}\b/, 'high')); // ITIN
   registry.register(new RegexDetector('tax_id', /\b\d{2}-\d{7}\b/, 'low')); // EIN (no checksum → log-only)
   // Europe / UK / other
-  registry.register(new RegexDetector('national_id', /\b[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]\b/, 'medium')); // UK NINO
-  registry.register(new RegexDetector('national_id', /\b\d{3}\s?\d{3}\s?\d{4}\b/, 'high', nhsValid)); // UK NHS
+  registry.register(
+    new RegexDetector('national_id', /\b[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]\b/, 'medium'),
+  ); // UK NINO
+  registry.register(
+    new RegexDetector('national_id', /\b\d{3}\s?\d{3}\s?\d{4}\b/, 'high', nhsValid),
+  ); // UK NHS
   registry.register(new RegexDetector('national_id', /\b[XYZ]?\d{7,8}[A-Z]\b/, 'high', dniValid)); // Spain DNI/NIE
-  registry.register(new RegexDetector('national_id', /\b[A-Z]{6}\d{2}[A-EHLMPRST]\d{2}[A-Z]\d{3}[A-Z]\b/i, 'high')); // Italy Codice Fiscale
-  registry.register(new RegexDetector('national_id', /\b[12]\d{2}(?:0[1-9]|1[0-2])\d{9}\b/, 'high')); // France NIR
+  registry.register(
+    new RegexDetector('national_id', /\b[A-Z]{6}\d{2}[A-EHLMPRST]\d{2}[A-Z]\d{3}[A-Z]\b/i, 'high'),
+  ); // Italy Codice Fiscale
+  registry.register(
+    new RegexDetector('national_id', /\b[12]\d{2}(?:0[1-9]|1[0-2])\d{9}\b/, 'high'),
+  ); // France NIR
   registry.register(new RegexDetector('national_id', /\b\d{9}\b/, 'low', bsnValid)); // Netherlands BSN (bare 9-digit → log-only)
   // Americas
-  registry.register(new RegexDetector('national_id', /\b\d{3}[\s-]?\d{3}[\s-]?\d{3}\b/, 'low', sinValid)); // Canada SIN (bare 9-digit → log-only)
-  registry.register(new RegexDetector('national_id', /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/, 'high', cpfValid)); // Brazil CPF
-  registry.register(new RegexDetector('tax_id', /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/, 'high', cnpjValid)); // Brazil CNPJ
-  registry.register(new RegexDetector('national_id', /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z\d]\d\b/i, 'high')); // Mexico CURP
+  registry.register(
+    new RegexDetector('national_id', /\b\d{3}[\s-]?\d{3}[\s-]?\d{3}\b/, 'low', sinValid),
+  ); // Canada SIN (bare 9-digit → log-only)
+  registry.register(
+    new RegexDetector('national_id', /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/, 'high', cpfValid),
+  ); // Brazil CPF
+  registry.register(
+    new RegexDetector('tax_id', /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/, 'high', cnpjValid),
+  ); // Brazil CNPJ
+  registry.register(
+    new RegexDetector('national_id', /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z\d]\d\b/i, 'high'),
+  ); // Mexico CURP
   registry.register(new RegexDetector('tax_id', /\b[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}\b/i, 'high')); // Mexico RFC
   // APAC / Africa
   registry.register(new RegexDetector('national_id', /\b\d{17}[\dX]\b/i, 'high', chinaIdValid)); // China resident ID
@@ -492,20 +538,46 @@ export function registerBuiltInDetectors(registry: DetectorRegistry): void {
   registry.register(new RegexDetector('tax_id', /\b\d{11}\b/, 'medium', abnValid)); // Australia ABN
 
   // ── Financial ──
-  registry.register(new RegexDetector('bank_account', /\b[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b/, 'medium')); // SWIFT/BIC
+  registry.register(
+    new RegexDetector('bank_account', /\b[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b/, 'medium'),
+  ); // SWIFT/BIC
   registry.register(new RegexDetector('bank_account', /\b\d{9}\b/, 'low', abaValid)); // US ABA routing (bare 9-digit → log-only)
 
   // ── OTP / PIN / CVV — context-anchored (a bare 4–6 digit number is too noisy). Masks only the
   //    digits via lookbehind, keeping the "OTP is"/"PIN:" context word. ──
-  registry.register(new RegexDetector('otp', /(?<=\b(?:otp|one[\s-]?time[\s-]?(?:code|password|pin)|verification\s+code|security\s+code|auth(?:entication)?\s+code)\b\D{0,15})\d{4,8}\b/i, 'high'));
-  registry.register(new RegexDetector('pin', /(?<=\b(?:pin|passcode)\b\D{0,10})\d{4,8}\b/i, 'high'));
-  registry.register(new RegexDetector('cvv', /(?<=\b(?:cvv|cvc|cvv2|card\s+verification\s+(?:value|code))\b\D{0,10})\d{3,4}\b/i, 'high'));
+  registry.register(
+    new RegexDetector(
+      'otp',
+      /(?<=\b(?:otp|one[\s-]?time[\s-]?(?:code|password|pin)|verification\s+code|security\s+code|auth(?:entication)?\s+code)\b\D{0,15})\d{4,8}\b/i,
+      'high',
+    ),
+  );
+  registry.register(
+    new RegexDetector('pin', /(?<=\b(?:pin|passcode)\b\D{0,10})\d{4,8}\b/i, 'high'),
+  );
+  registry.register(
+    new RegexDetector(
+      'cvv',
+      /(?<=\b(?:cvv|cvc|cvv2|card\s+verification\s+(?:value|code))\b\D{0,10})\d{3,4}\b/i,
+      'high',
+    ),
+  );
 
   // ── PII: network + crypto ──
-  registry.register(new RegexDetector('ip_address', /\b(?:\d{1,3}\.){3}\d{1,3}\b/, 'low', ipv4Valid));
-  registry.register(new RegexDetector('ip_address', /\b(?:[A-Fa-f0-9]{1,4}:){4,7}[A-Fa-f0-9]{1,4}\b/, 'low')); // IPv6
+  registry.register(
+    new RegexDetector('ip_address', /\b(?:\d{1,3}\.){3}\d{1,3}\b/, 'low', ipv4Valid),
+  );
+  registry.register(
+    new RegexDetector('ip_address', /\b(?:[A-Fa-f0-9]{1,4}:){4,7}[A-Fa-f0-9]{1,4}\b/, 'low'),
+  ); // IPv6
   registry.register(new RegexDetector('crypto_wallet', /\b0x[a-fA-F0-9]{40}\b/, 'medium')); // Ethereum
-  registry.register(new RegexDetector('crypto_wallet', /\b(?:bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,39})\b/, 'medium')); // Bitcoin
+  registry.register(
+    new RegexDetector(
+      'crypto_wallet',
+      /\b(?:bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,39})\b/,
+      'medium',
+    ),
+  ); // Bitcoin
 
   // ── Catch-alls (last) ──
   registry.register(new EntropyDetector()); // high-entropy tokens not matched above

@@ -7,7 +7,11 @@
 import { MongoClient, type Db } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type AlertInput, type AlertRepository, SYSTEM_ORGANIZATION_ID } from '@promptshield/core';
-import { InMemoryAlertRepository, MongoAlertRepository, recurrenceUpdate } from './alert-repositories';
+import {
+  InMemoryAlertRepository,
+  MongoAlertRepository,
+  recurrenceUpdate,
+} from './alert-repositories';
 
 const input = (organizationId: string, dedupeKey: string, message = dedupeKey): AlertInput => ({
   organizationId,
@@ -39,11 +43,16 @@ function alertRepositoryContract(make: () => Promise<AlertRepository>) {
   it("can't acknowledge or resolve another org's alert, but can a gateway-wide one", async () => {
     const repo = await make();
     const { alert: theirs } = await repo.record(input('org_b', 'theirs'), 300);
-    const { alert: global } = await repo.record(input(SYSTEM_ORGANIZATION_ID, 'low-credits:deepseek'), 300);
+    const { alert: global } = await repo.record(
+      input(SYSTEM_ORGANIZATION_ID, 'low-credits:deepseek'),
+      300,
+    );
 
     expect(await repo.setStatus('org_a', theirs.id, 'resolved')).toBeNull();
     expect((await repo.list('org_b', 10)).find((a) => a.id === theirs.id)?.status).toBe('firing');
-    expect(await repo.setStatus('org_a', global.id, 'acknowledged')).toMatchObject({ status: 'acknowledged' });
+    expect(await repo.setStatus('org_a', global.id, 'acknowledged')).toMatchObject({
+      status: 'acknowledged',
+    });
   });
 
   it('dedupes per organization, matching the unique index (organizationId, dedupeKey)', async () => {
@@ -67,7 +76,12 @@ function alertRepositoryContract(make: () => Promise<AlertRepository>) {
 
     const recurred = await repo.record(input('org_a', 'ratelimit:key_1', 'second'), 300);
     expect(recurred.fired).toBe(false); // inside the throttle window
-    expect(recurred.alert).toMatchObject({ id: alert.id, status: 'acknowledged', count: 2, message: 'second' });
+    expect(recurred.alert).toMatchObject({
+      id: alert.id,
+      status: 'acknowledged',
+      count: 2,
+      message: 'second',
+    });
     expect(new Date(recurred.alert.lastSeenAt).getTime()).toBeGreaterThan(firstSeen);
   });
 
@@ -78,7 +92,12 @@ function alertRepositoryContract(make: () => Promise<AlertRepository>) {
 
     const recurred = await repo.record(input('org_a', 'health:groq'), 300);
     expect(recurred.fired).toBe(true);
-    expect(recurred.alert).toMatchObject({ id: alert.id, status: 'firing', resolvedAt: null, count: 2 });
+    expect(recurred.alert).toMatchObject({
+      id: alert.id,
+      status: 'firing',
+      resolvedAt: null,
+      count: 2,
+    });
   });
 
   it("stores a message starting with '$' verbatim", async () => {

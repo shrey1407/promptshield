@@ -32,7 +32,9 @@ describe('cacheKey (exact)', () => {
   });
 
   it('includes the routing candidates — a request routed to openai never gets mock’s cached reply', () => {
-    const routed = base({ routing: { candidates: [{ provider: 'openai', model: 'gpt-4o-mini' }] } });
+    const routed = base({
+      routing: { candidates: [{ provider: 'openai', model: 'gpt-4o-mini' }] },
+    });
     expect(exact(routed)).not.toBe(exact(base()));
   });
 
@@ -43,7 +45,9 @@ describe('cacheKey (exact)', () => {
     ];
     const cheapest = exact(base({ routing: { strategy: 'cheapest', candidates } }));
     expect(exact(base({ routing: { strategy: 'fastest', candidates } }))).not.toBe(cheapest);
-    expect(exact(base({ routing: { strategy: 'cheapest', candidates: [...candidates].reverse() } }))).not.toBe(cheapest);
+    expect(
+      exact(base({ routing: { strategy: 'cheapest', candidates: [...candidates].reverse() } })),
+    ).not.toBe(cheapest);
   });
 
   it('ignores a strategy without candidates (routing is then just the primary target)', () => {
@@ -94,6 +98,8 @@ describe('semanticKey', () => {
   });
 
   it('returns null when there is no user turn to compare', () => {
-    expect(semanticKey('project', principal, base({ messages: [{ role: 'system', content: 'x' }] }))).toBeNull();
+    expect(
+      semanticKey('project', principal, base({ messages: [{ role: 'system', content: 'x' }] })),
+    ).toBeNull();
   });
 });

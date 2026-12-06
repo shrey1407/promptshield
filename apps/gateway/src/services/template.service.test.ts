@@ -12,7 +12,14 @@ const variant = (id: string, weight: number): PromptVariant => ({
 
 function template(variants: PromptVariant[] = [variant('a', 1), variant('b', 1)]): PromptTemplate {
   const now = new Date();
-  return { id: 't1', organizationId: 'org', name: 'greeting', variants, createdAt: now, updatedAt: now };
+  return {
+    id: 't1',
+    organizationId: 'org',
+    name: 'greeting',
+    variants,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 async function service(variants?: PromptVariant[], random?: () => number) {
@@ -45,7 +52,8 @@ describe('TemplateService (prompt versioning + A/B)', () => {
   it('spreads different end users across variants', async () => {
     const svc = await service();
     const seen = new Set<string>();
-    for (let i = 0; i < 50; i += 1) seen.add((await svc.render('org', 't1', {}, `user${i}`)).variantId);
+    for (let i = 0; i < 50; i += 1)
+      seen.add((await svc.render('org', 't1', {}, `user${i}`)).variantId);
     expect(seen.size).toBe(2);
   });
 
@@ -59,7 +67,8 @@ describe('TemplateService (prompt versioning + A/B)', () => {
   it('never selects a weight-0 variant (it used to be coerced to weight 1)', async () => {
     const svc = await service([variant('a', 0), variant('b', 1)], sequence(0, 0.3, 0.6, 0.999));
     for (let i = 0; i < 4; i += 1) expect((await svc.render('org', 't1', {})).variantId).toBe('b');
-    for (let i = 0; i < 20; i += 1) expect((await svc.render('org', 't1', {}, `user${i}`)).variantId).toBe('b');
+    for (let i = 0; i < 20; i += 1)
+      expect((await svc.render('org', 't1', {}, `user${i}`)).variantId).toBe('b');
   });
 
   it('rejects a template whose variants are all switched off', async () => {

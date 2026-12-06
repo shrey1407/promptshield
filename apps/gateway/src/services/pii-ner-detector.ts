@@ -57,7 +57,12 @@ export function resolveSpan(
     const idx0 = text.indexOf(match);
     if (idx0 >= 0) return { start: idx0, end: idx0 + match.length };
   }
-  if (typeof rawStart === 'number' && typeof rawEnd === 'number' && rawEnd > rawStart && rawEnd <= text.length) {
+  if (
+    typeof rawStart === 'number' &&
+    typeof rawEnd === 'number' &&
+    rawEnd > rawStart &&
+    rawEnd <= text.length
+  ) {
     return { start: rawStart, end: rawEnd };
   }
   return null;
@@ -97,7 +102,13 @@ export class HttpPiiNerDetector implements PiiNerDetector {
         const span = resolveSpan(text, e.text, e.start, e.end, cursor);
         if (!span) continue;
         cursor = span.end;
-        out.push({ category, severity: 'medium', start: span.start, end: span.end, confidence: e.score ?? 0.6 });
+        out.push({
+          category,
+          severity: 'medium',
+          start: span.start,
+          end: span.end,
+          confidence: e.score ?? 0.6,
+        });
       }
       return out;
     } catch {

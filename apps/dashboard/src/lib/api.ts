@@ -67,8 +67,14 @@ export function isAbortError(e: unknown): boolean {
 async function toApiError(res: Response): Promise<ApiError> {
   // Session expired / invalid → bounce to login.
   if (res.status === 401) handleUnauthorized();
-  const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
-  return new ApiError(body.error?.message ?? `request failed (${res.status})`, res.status, body.error?.code);
+  const body = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string; code?: string };
+  };
+  return new ApiError(
+    body.error?.message ?? `request failed (${res.status})`,
+    res.status,
+    body.error?.code,
+  );
 }
 
 async function handle<T>(res: Response): Promise<T> {
@@ -80,13 +86,19 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return handle<T>(await fetch(path, { headers: headers(), signal }));
 }
 async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-  return handle<T>(await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal }));
+  return handle<T>(
+    await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal }),
+  );
 }
 async function patch<T>(path: string, body: unknown): Promise<T> {
-  return handle<T>(await fetch(path, { method: 'PATCH', headers: headers(), body: JSON.stringify(body) }));
+  return handle<T>(
+    await fetch(path, { method: 'PATCH', headers: headers(), body: JSON.stringify(body) }),
+  );
 }
 async function put<T>(path: string, body: unknown): Promise<T> {
-  return handle<T>(await fetch(path, { method: 'PUT', headers: headers(), body: JSON.stringify(body) }));
+  return handle<T>(
+    await fetch(path, { method: 'PUT', headers: headers(), body: JSON.stringify(body) }),
+  );
 }
 async function del<T>(path: string): Promise<T> {
   return handle<T>(await fetch(path, { method: 'DELETE', headers: headers() }));
@@ -114,7 +126,12 @@ export interface StreamChunk {
   delta?: string;
   finish_reason?: string;
   /** Sent on the terminal chunk; `estimated` is true when the provider didn't report usage. */
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number; estimated?: boolean };
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    estimated?: boolean;
+  };
 }
 
 /**
@@ -164,7 +181,8 @@ export async function chatStream(
 export const api = {
   meta: () => get<MetaInfo>(`/api/meta`),
   models: () => get<{ data: ModelInfo[] }>(`/api/models`),
-  modelsLive: (provider: string) => get<LiveModels>(`/api/models/live?provider=${encodeURIComponent(provider)}`),
+  modelsLive: (provider: string) =>
+    get<LiveModels>(`/api/models/live?provider=${encodeURIComponent(provider)}`),
   compare: (body: {
     messages: Array<{ role: string; content: string }>;
     targets: Array<{
@@ -176,7 +194,8 @@ export const api = {
     params?: { temperature?: number; maxTokens?: number };
     summarize?: boolean;
   }) => post<CompareResult>(`/api/compare`, body),
-  chat: (body: ChatRequestBody, signal?: AbortSignal) => post<ChatResponse>(`/v1/chat`, body, signal),
+  chat: (body: ChatRequestBody, signal?: AbortSignal) =>
+    post<ChatResponse>(`/v1/chat`, body, signal),
   overview: (r: Range) => get<Overview>(`/api/analytics/overview${qs(r)}`),
   usage: (r: Range) => get<UsagePoint[]>(`/api/analytics/usage${qs(r)}`),
   cost: (r: Range, groupBy: string) =>
@@ -188,13 +207,20 @@ export const api = {
     params: Range & { provider?: string; status?: string; limit?: number; cursor?: string },
     signal?: AbortSignal,
   ) => get<LogsPage>(`/api/logs${qs(params)}`, signal),
-  explainLog: (body: { provider?: string; model?: string; status?: string; error?: { type?: string; code?: string; message?: string } | null }) =>
-    post<ExplainResult>(`/api/logs/explain`, body),
+  explainLog: (body: {
+    provider?: string;
+    model?: string;
+    status?: string;
+    error?: { type?: string; code?: string; message?: string } | null;
+  }) => post<ExplainResult>(`/api/logs/explain`, body),
   providers: () => get<{ data: ProviderInfo[] }>(`/api/providers`),
   securityEvents: () => get<SecurityEventItem[]>(`/api/security/events`),
   // Adaptive-threshold feedback loop (SECURITY_FUSION_ADAPTIVE).
   securityFeedback: (id: string, label: 'tp' | 'fp') =>
-    post<{ category: string; value: number; samples: number }>(`/api/security/events/${id}/feedback`, { label }),
+    post<{ category: string; value: number; samples: number }>(
+      `/api/security/events/${id}/feedback`,
+      { label },
+    ),
   learnedThresholds: () => get<LearnedThresholdItem[]>(`/api/security/thresholds`),
   resetThreshold: (category: string) =>
     post<{ ok: boolean }>(`/api/security/thresholds/${category}/reset`, {}),
@@ -215,8 +241,13 @@ export const api = {
     post<ScorecardItem[]>(`/api/eval/run`, { targets }),
   prompts: () => get<TemplateItem[]>(`/api/prompts`),
   listKeys: () => get<ApiKeyItem[]>(`/api/keys`),
-  createKey: (body: { name: string; role?: string; scopes?: string[]; allowedProviders?: string[] | null; expiresAt?: string | null }) =>
-    post<CreatedApiKey>(`/api/keys`, body),
+  createKey: (body: {
+    name: string;
+    role?: string;
+    scopes?: string[];
+    allowedProviders?: string[] | null;
+    expiresAt?: string | null;
+  }) => post<CreatedApiKey>(`/api/keys`, body),
   revokeKey: (id: string) => del<ApiKeyItem>(`/api/keys/${id}`),
   listUsers: () => get<UserItem[]>(`/api/users`),
   createUser: (body: { email: string; password: string; name?: string; role?: string }) =>
@@ -236,7 +267,13 @@ export interface PolicyPatch {
   security?: Partial<
     Pick<
       EffectivePolicy['security'],
-      'enabled' | 'onViolation' | 'scanResponses' | 'injectionLlm' | 'piiNer' | 'secretsScanner' | 'fusion'
+      | 'enabled'
+      | 'onViolation'
+      | 'scanResponses'
+      | 'injectionLlm'
+      | 'piiNer'
+      | 'secretsScanner'
+      | 'fusion'
     >
   >;
 }

@@ -26,14 +26,27 @@ export class BillingService {
       const credential = await this.credentials.resolve(provider);
       const adapter = this.registry.create(provider, credential);
       if (!adapter.getBilling) {
-        out.push({ provider, category: 'llm', available: false, detail: 'billing API not exposed' });
+        out.push({
+          provider,
+          category: 'llm',
+          available: false,
+          detail: 'billing API not exposed',
+        });
         continue;
       }
       try {
         const signal = AbortSignal.timeout(this.timeoutMs);
-        out.push({ category: 'llm', ...(await adapter.getBilling({ credential, signal, correlationId: 'billing' })) });
+        out.push({
+          category: 'llm',
+          ...(await adapter.getBilling({ credential, signal, correlationId: 'billing' })),
+        });
       } catch (err) {
-        out.push({ provider, category: 'llm', available: false, detail: err instanceof Error ? err.message : 'error' });
+        out.push({
+          provider,
+          category: 'llm',
+          available: false,
+          detail: err instanceof Error ? err.message : 'error',
+        });
       }
     }
 

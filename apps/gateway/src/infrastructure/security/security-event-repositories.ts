@@ -15,7 +15,11 @@ export class InMemorySecurityEventRepository implements SecurityEventRepository 
   async findById(organizationId: string, id: string): Promise<SecurityEvent | null> {
     return this.events.find((e) => e.id === id && e.organizationId === organizationId) ?? null;
   }
-  async addFeedback(organizationId: string, eventId: string, feedback: SecurityFeedback): Promise<boolean> {
+  async addFeedback(
+    organizationId: string,
+    eventId: string,
+    feedback: SecurityFeedback,
+  ): Promise<boolean> {
     const event = this.events.find((e) => e.id === eventId && e.organizationId === organizationId);
     if (!event || event.feedback?.some((f) => f.userId === feedback.userId)) return false;
     event.feedback = [...(event.feedback ?? []), feedback];
@@ -52,7 +56,11 @@ export class MongoSecurityEventRepository implements SecurityEventRepository {
     const { _id, ...rest } = d as unknown as { _id: string } & Record<string, unknown>;
     return { id: _id, ...rest } as unknown as SecurityEvent;
   }
-  async addFeedback(organizationId: string, eventId: string, feedback: SecurityFeedback): Promise<boolean> {
+  async addFeedback(
+    organizationId: string,
+    eventId: string,
+    feedback: SecurityFeedback,
+  ): Promise<boolean> {
     // The filter only matches while this user has no vote on the event, so the check and the push
     // are one atomic document update — concurrent duplicates can't both land.
     const res = await this.collection.updateOne(

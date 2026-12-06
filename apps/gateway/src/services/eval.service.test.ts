@@ -23,8 +23,14 @@ async function setup(keys: Record<string, string> = {}) {
   const registry = new InMemoryProviderRegistry();
   registry.register('mock', () => new MockAdapter());
   registry.register('vllm', () => new MockAdapter());
-  registry.register('openai', () => ({ name: 'openai', chat: unreachable }) as unknown as ProviderAdapter);
-  registry.register('ollama', () => ({ name: 'ollama', chat: unreachable }) as unknown as ProviderAdapter);
+  registry.register(
+    'openai',
+    () => ({ name: 'openai', chat: unreachable }) as unknown as ProviderAdapter,
+  );
+  registry.register(
+    'ollama',
+    () => ({ name: 'ollama', chat: unreachable }) as unknown as ProviderAdapter,
+  );
 
   const health = new InMemoryProviderHealthRepository();
   await health.upsert(snapshot('ollama', 'down'));
@@ -32,7 +38,11 @@ async function setup(keys: Record<string, string> = {}) {
 
   const credentials: CredentialResolver = { resolve: async (p) => ({ apiKey: keys[p] }) };
   const scorecards = new InMemoryScorecardRepository();
-  return { svc: new EvalService(registry, credentials, scorecards, health, 1_000), scorecards, unreachable };
+  return {
+    svc: new EvalService(registry, credentials, scorecards, health, 1_000),
+    scorecards,
+    unreachable,
+  };
 }
 
 const TARGETS = [
@@ -50,7 +60,10 @@ describe('EvalService — only benchmarks providers that can answer', () => {
     expect(cards.map((c) => c.provider)).toEqual(['mock', 'vllm']);
     expect(cards.every((c) => c.passRate === 1)).toBe(true);
     expect(unreachable).not.toHaveBeenCalled();
-    expect((await scorecards.list('org_1', 10)).map((c) => c.provider).sort()).toEqual(['mock', 'vllm']);
+    expect((await scorecards.list('org_1', 10)).map((c) => c.provider).sort()).toEqual([
+      'mock',
+      'vllm',
+    ]);
   });
 
   it('benchmarks a keyed provider once its key is configured', async () => {

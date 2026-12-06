@@ -24,7 +24,11 @@ import {
   ProviderError,
   ProviderUnavailableError,
 } from '@promptshield/core';
-import { BaseAdapter, InMemoryProviderRegistry, registerBuiltInProviders } from '@promptshield/providers';
+import {
+  BaseAdapter,
+  InMemoryProviderRegistry,
+  registerBuiltInProviders,
+} from '@promptshield/providers';
 import { InMemoryCacheStore } from '../infrastructure/memory/in-memory-cache';
 import { InMemoryCacheEntryRepository } from '../infrastructure/analytics/in-memory-cache-entry-repository';
 import { InMemoryPolicyRepository } from '../infrastructure/policy/in-memory-policy-repository';
@@ -131,6 +135,7 @@ const failingAdapter: ProviderAdapter = {
   async chat() {
     throw new ProviderUnavailableError('failing provider down');
   },
+  // eslint-disable-next-line require-yield -- fails before its first token on purpose
   async *stream() {
     throw new ProviderUnavailableError('failing provider down');
   },
@@ -164,10 +169,22 @@ function scripted(name: string, stream?: (signal: AbortSignal) => AsyncGenerator
       calls.signals.push(ctx.signal);
       if (stream) return yield* stream(ctx.signal);
       yield { delta: `[${name}] ok` };
-      yield { delta: '', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
+      yield {
+        delta: '',
+        finishReason: 'stop',
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+      };
     },
-    countTokens: () => ({ promptTokens: 10, completionTokens: 0, totalTokens: 10, estimated: true }),
-    estimateCost: (u) => ({ amountMicros: u.promptTokens + u.completionTokens * 100, currency: 'USD' }),
+    countTokens: () => ({
+      promptTokens: 10,
+      completionTokens: 0,
+      totalTokens: 10,
+      estimated: true,
+    }),
+    estimateCost: (u) => ({
+      amountMicros: u.promptTokens + u.completionTokens * 100,
+      currency: 'USD',
+    }),
     hasPricing: () => true,
     listModels: () => [],
     healthCheck: async () => ({ status: 'healthy', latencyMs: 1, checkedAt: new Date() }),
@@ -190,7 +207,11 @@ class PaidAdapter extends BaseAdapter {
   readonly name = 'paid';
   invocations = 0;
   protected models: ModelDescriptor[] = [
-    { id: 'priced', contextWindow: 8000, pricing: { inputPer1kMicros: 1000, outputPer1kMicros: 2000, currency: 'USD' } },
+    {
+      id: 'priced',
+      contextWindow: 8000,
+      pricing: { inputPer1kMicros: 1000, outputPer1kMicros: 2000, currency: 'USD' },
+    },
   ];
   protected async invoke(req: NormalizedChatRequest): Promise<NormalizedChatResponse> {
     this.invocations += 1;
@@ -225,10 +246,20 @@ function buildService(events: EventBus, opts: BuildOpts = {}) {
   });
   const budgets = new InMemoryBudgetRepository();
   if (opts.budget) void budgets.insert(opts.budget);
-  const budget = new BudgetService(budgets, opts.spend ?? new InMemorySpendStore(), events, fixedClock);
+  const budget = new BudgetService(
+    budgets,
+    opts.spend ?? new InMemorySpendStore(),
+    events,
+    fixedClock,
+  );
   const strategies = new InMemoryRoutingStrategyRegistry();
   registerBuiltInRoutingStrategies(strategies);
-  const routing = new RoutingService(strategies, registry, new InMemoryProviderHealthRepository(), 'explicit');
+  const routing = new RoutingService(
+    strategies,
+    registry,
+    new InMemoryProviderHealthRepository(),
+    'explicit',
+  );
   return new ChatService({
     registry,
     cache,
@@ -252,7 +283,15 @@ const stubSecurity = (decision: 'block' | 'redact'): SecurityService =>
   ({
     async scan(texts: string[]) {
       if (decision === 'block') {
-        return { clean: false, decision: 'block', severity: 'high', categories: [{ category: 'prompt_injection', count: 1 }], sample: 'x', fusedScore: 0.9, topCategory: 'prompt_injection' };
+        return {
+          clean: false,
+          decision: 'block',
+          severity: 'high',
+          categories: [{ category: 'prompt_injection', count: 1 }],
+          sample: 'x',
+          fusedScore: 0.9,
+          topCategory: 'prompt_injection',
+        };
       }
       return {
         clean: false,
@@ -349,7 +388,11 @@ describe('ChatService', () => {
   // ── Request scanning at the ChatService choke point (closes the template/workflow bypass) ──
   it('blocks a prompt at the ChatService scan and keeps it out of the request log', async () => {
     const bus = new CapturingBus();
-    const svc = buildService(bus, { securityEnabled: true, onViolation: 'block', security: stubSecurity('block') });
+    const svc = buildService(bus, {
+      securityEnabled: true,
+      onViolation: 'block',
+      security: stubSecurity('block'),
+    });
 
     await expect(svc.handle(makeCtx())).rejects.toThrow(/blocked by security policy/);
     expect(bus.names()).toContain('security.violation'); // recorded as a security event…
@@ -359,7 +402,11 @@ describe('ChatService', () => {
 
   it('redacts request messages before they reach the provider', async () => {
     const bus = new CapturingBus();
-    const svc = buildService(bus, { securityEnabled: true, onViolation: 'redact', security: stubSecurity('redact') });
+    const svc = buildService(bus, {
+      securityEnabled: true,
+      onViolation: 'redact',
+      security: stubSecurity('redact'),
+    });
     const ctx = makeCtx();
     ctx.request.messages = [{ role: 'user', content: 'mail me at alice@example.com' }];
 
@@ -373,7 +420,9 @@ describe('ChatService', () => {
 
   it('streaming falls back to the next candidate when the first fails before any token', async () => {
     const bus = new CapturingBus();
-    const svc = buildService(bus, { setup: (r) => r.register('failing' as ProviderName, () => failingAdapter) });
+    const svc = buildService(bus, {
+      setup: (r) => r.register('failing' as ProviderName, () => failingAdapter),
+    });
     const ctx = makeCtx();
     ctx.request.params = { stream: true };
     ctx.request.routing = {
@@ -396,7 +445,11 @@ describe('ChatService', () => {
 
   it('blocks a streaming prompt at the ChatService scan too (a security event only, not request.failed)', async () => {
     const bus = new CapturingBus();
-    const svc = buildService(bus, { securityEnabled: true, onViolation: 'block', security: stubSecurity('block') });
+    const svc = buildService(bus, {
+      securityEnabled: true,
+      onViolation: 'block',
+      security: stubSecurity('block'),
+    });
     const ctx = makeCtx();
     ctx.request.params = { stream: true };
 
@@ -499,11 +552,17 @@ describe('ChatService cache keys', () => {
 
     expect((await ask('Answer in French.', 'what is the capital of France')).cacheHit).toBe(false);
     expect((await ask('Answer in French.', 'what is the capital of France?')).cacheHit).toBe(true); // paraphrase
-    expect((await ask('Answer in English.', 'what is the capital of France?')).cacheHit).toBe(false);
-    expect((await ask('Answer in French.', 'what is the capital of France?', 'mock-2')).cacheHit).toBe(false);
-    expect(bus.events.filter((e) => e.name === 'cache.hit').map((e) => (e.payload as { semantic: boolean }).semantic)).toEqual([
-      true,
-    ]);
+    expect((await ask('Answer in English.', 'what is the capital of France?')).cacheHit).toBe(
+      false,
+    );
+    expect(
+      (await ask('Answer in French.', 'what is the capital of France?', 'mock-2')).cacheHit,
+    ).toBe(false);
+    expect(
+      bus.events
+        .filter((e) => e.name === 'cache.hit')
+        .map((e) => (e.payload as { semantic: boolean }).semantic),
+    ).toEqual([true]);
   });
 });
 
@@ -525,8 +584,12 @@ describe('ChatService streaming bookkeeping', () => {
       spend,
     });
 
-    await expect(drain(svc.handleStream(streamCtx('failing', 'f1')))).rejects.toThrow(ProviderUnavailableError);
-    expect(bus.payload<RequestFailedPayload>('request.failed')?.error.code).toBe('PROVIDER_UNAVAILABLE');
+    await expect(drain(svc.handleStream(streamCtx('failing', 'f1')))).rejects.toThrow(
+      ProviderUnavailableError,
+    );
+    expect(bus.payload<RequestFailedPayload>('request.failed')?.error.code).toBe(
+      'PROVIDER_UNAVAILABLE',
+    );
     expect(bus.names()).not.toContain('request.completed');
     expect(await spend.get(SPEND_KEY)).toBe(0);
   });
@@ -537,7 +600,9 @@ describe('ChatService streaming bookkeeping', () => {
       setup: (r) => r.register('slow', () => scripted('slow').adapter),
       budget: dailyBudget(1, 'block'),
     });
-    await expect(drain(svc.handleStream(streamCtx('slow', 's1')))).rejects.toThrow(BudgetExceededError);
+    await expect(drain(svc.handleStream(streamCtx('slow', 's1')))).rejects.toThrow(
+      BudgetExceededError,
+    );
     expect(bus.payload<RequestFailedPayload>('request.failed')?.error.code).toBe('BUDGET_EXCEEDED');
   });
 
@@ -624,13 +689,18 @@ describe('ChatService unknown-model pricing', () => {
   it('flags pricingUnknown on the usage event and warns once per provider/model', async () => {
     const bus = new CapturingBus();
     const logger = { ...noopLogger, warn: vi.fn() };
-    const svc = buildService(bus, { setup: (r) => r.register('paid', () => new PaidAdapter()), logger });
+    const svc = buildService(bus, {
+      setup: (r) => r.register('paid', () => new PaidAdapter()),
+      logger,
+    });
 
     await svc.handle(paidCtx('mystery', 'r1'));
     await svc.handle(paidCtx('mystery', 'r2'));
     await svc.handle(paidCtx('priced', 'r3'));
 
-    const completed = bus.events.filter((e) => e.name === 'request.completed').map((e) => e.payload as RequestCompletedPayload);
+    const completed = bus.events
+      .filter((e) => e.name === 'request.completed')
+      .map((e) => e.payload as RequestCompletedPayload);
     expect(completed.map((p) => p.pricingUnknown)).toEqual([true, true, undefined]);
     expect(completed[0]!.cost.amountMicros).toBe(0);
     expect(completed[2]!.cost.amountMicros).toBe(100 + 200);
@@ -657,7 +727,9 @@ describe('ChatService unknown-model pricing', () => {
     };
     await expect(svc.handle(routed)).rejects.toThrow(/no pricing configured for model 'mystery'/);
     expect(paid.invocations).toBe(0);
-    expect(bus.payload<RequestFailedPayload>('request.failed')?.error.code).toBe('BUDGET_UNENFORCEABLE');
+    expect(bus.payload<RequestFailedPayload>('request.failed')?.error.code).toBe(
+      'BUDGET_UNENFORCEABLE',
+    );
 
     await expect(svc.handle(paidCtx('priced'))).resolves.toBeDefined(); // priced models still work
   });

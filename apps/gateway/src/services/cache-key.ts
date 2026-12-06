@@ -5,7 +5,12 @@
  * collide unless explicitly sharing. See docs/16-edge-cases.md §cache.
  */
 import { createHash } from 'node:crypto';
-import type { AuthPrincipal, CacheScope, ChatMessage, NormalizedChatRequest } from '@promptshield/core';
+import type {
+  AuthPrincipal,
+  CacheScope,
+  ChatMessage,
+  NormalizedChatRequest,
+} from '@promptshield/core';
 
 export function isCacheable(req: NormalizedChatRequest): boolean {
   const temp = req.params?.temperature;
@@ -88,7 +93,9 @@ export function semanticKey(
   if (!text.trim()) return null;
 
   // Keep the user turn's position (as a placeholder) so the surrounding context stays exact.
-  const context = req.messages.map((m, i) => (i === last ? { r: 'user', c: null } : canonicalMessage(m)));
+  const context = req.messages.map((m, i) =>
+    i === last ? { r: 'user', c: null } : canonicalMessage(m),
+  );
   const hash = digest({ ...answerShape(req), context });
   return { scope: `cache:semantic:${scope}:${scopeId(scope, principal)}:${hash}`, text };
 }

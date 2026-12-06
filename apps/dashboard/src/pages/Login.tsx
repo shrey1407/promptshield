@@ -37,29 +37,59 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         <form onSubmit={submit} className="card space-y-4 p-6">
           <label className="block">
             <span className="mb-1 block text-xs text-ink-3">Email</span>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="username" className="field w-full" />
+            <input
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              type="email"
+              autoComplete="username"
+              className="field w-full"
+            />
           </label>
           <label className="block">
             <span className="mb-1 block text-xs text-ink-3">Password</span>
-            <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" className="field w-full" />
+            <input
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              type="password"
+              autoComplete="current-password"
+              className="field w-full"
+            />
           </label>
 
           {error && (
-            <div className="rounded-lg border p-2.5 text-sm" style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)', color: '#f26d6d' }}>
+            <div
+              className="rounded-lg border p-2.5 text-sm"
+              style={{
+                borderColor: 'rgba(208,59,59,0.35)',
+                background: 'rgba(208,59,59,0.06)',
+                color: '#f26d6d',
+              }}
+            >
               {error}
             </div>
           )}
 
-          <button type="submit" disabled={busy || !password} className="btn-primary w-full disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={busy || !password}
+            className="btn-primary w-full disabled:opacity-50"
+          >
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
 
         {SHOW_DEV_DEFAULTS && (
           <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-3">
-            Dev default: <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">admin@promptshield.local</code> / password{' '}
-            <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">admin</code>. Set{' '}
-            <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">DASHBOARD_ADMIN_PASSWORD</code> on the gateway to change it.
+            Dev default:{' '}
+            <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">
+              admin@promptshield.local
+            </code>{' '}
+            / password <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">admin</code>.
+            Set{' '}
+            <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">
+              DASHBOARD_ADMIN_PASSWORD
+            </code>{' '}
+            on the gateway to change it.
           </p>
         )}
       </div>

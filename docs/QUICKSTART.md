@@ -5,7 +5,7 @@ required — the default config uses in-memory backends and a built-in **mock** 
 
 ## 1. Install
 
-Requires Node 20+ and pnpm 9+.
+Requires Node 22+ (24 recommended — see `.nvmrc`) and pnpm 9 (`corepack enable`).
 
 ```bash
 pnpm install

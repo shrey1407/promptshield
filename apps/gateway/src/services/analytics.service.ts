@@ -145,8 +145,11 @@ export class AnalyticsService {
     });
     const a = rows.reduce(fold, zero());
     const daysElapsed = now.getUTCDate();
-    const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-    const projectedMicros = daysElapsed > 0 ? Math.round((a.costMicros / daysElapsed) * daysInMonth) : 0;
+    const daysInMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    const projectedMicros =
+      daysElapsed > 0 ? Math.round((a.costMicros / daysElapsed) * daysInMonth) : 0;
     return {
       month,
       monthToDateMicros: a.costMicros,
@@ -167,10 +170,7 @@ export class AnalyticsService {
     to: string,
     limit: number,
   ): Promise<RequestRecord[]> {
-    return this.requests.topByCost(
-      { organizationId, from: startOf(from), to: endOf(to) },
-      limit,
-    );
+    return this.requests.topByCost({ organizationId, from: startOf(from), to: endOf(to) }, limit);
   }
 
   logs(query: RequestQuery, limit: number, cursor?: string): Promise<RequestPage> {

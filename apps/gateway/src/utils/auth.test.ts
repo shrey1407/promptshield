@@ -39,12 +39,25 @@ describe('password hashing', () => {
 
 describe('JWT sign ↔ verify roundtrip (the login → session → api-auth chain)', () => {
   const users = new InMemoryUserRepository();
-  void users.insert({ id: 'user_1', organizationId: 'org_1', email: 'u@x.com', name: 'u', role: 'owner', createdAt: new Date(NOW) });
+  void users.insert({
+    id: 'user_1',
+    organizationId: 'org_1',
+    email: 'u@x.com',
+    name: 'u',
+    role: 'owner',
+    createdAt: new Date(NOW),
+  });
   const strategy = new JwtAuthStrategy(SECRET, users, fixedClock);
 
   it('a freshly signed token maps to the expected principal', async () => {
     const token = signJwt(
-      { org: 'org_1', project: 'proj_1', sub: 'user_1', role: 'owner', scopes: ['chat', 'embeddings'] },
+      {
+        org: 'org_1',
+        project: 'proj_1',
+        sub: 'user_1',
+        role: 'owner',
+        scopes: ['chat', 'embeddings'],
+      },
       SECRET,
       3600,
       NOW,
@@ -66,7 +79,9 @@ describe('JWT sign ↔ verify roundtrip (the login → session → api-auth chai
   it('rejects a tampered payload (signature no longer matches)', async () => {
     const token = signJwt({ org: 'o', sub: 's', role: 'member' }, SECRET, 3600, NOW);
     const [h, , sig] = token.split('.');
-    const forged = Buffer.from(JSON.stringify({ org: 'o', sub: 's', role: 'owner', exp: 9_999_999_999 })).toString('base64url');
+    const forged = Buffer.from(
+      JSON.stringify({ org: 'o', sub: 's', role: 'owner', exp: 9_999_999_999 }),
+    ).toString('base64url');
     expect(await strategy.authenticate(`${h}.${forged}.${sig}`)).toBeNull();
   });
 
@@ -77,7 +92,9 @@ describe('JWT sign ↔ verify roundtrip (the login → session → api-auth chai
 
   it('rejects a token with no exp claim (must not live forever)', async () => {
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-    const payload = Buffer.from(JSON.stringify({ org: 'o', sub: 's', role: 'member' })).toString('base64url'); // no exp
+    const payload = Buffer.from(JSON.stringify({ org: 'o', sub: 's', role: 'member' })).toString(
+      'base64url',
+    ); // no exp
     const sig = createHmac('sha256', SECRET).update(`${header}.${payload}`).digest('base64url');
     expect(await strategy.authenticate(`${header}.${payload}.${sig}`)).toBeNull();
   });

@@ -23,41 +23,49 @@ export function registerAggregator(
 ): void {
   events.subscribe('request.completed', async (event: DomainEvent) => {
     const p = event.payload as RequestCompletedPayload;
-    await countOnce(rollups, event.correlationId ?? p.correlationId, bucketsFor(event.occurredAt, {
-      organizationId: p.organizationId,
-      provider: p.provider,
-      projectId: p.projectId,
-      userId: p.userId,
-      model: p.model,
-      requests: 1,
-      cacheHits: p.cacheHit ? 1 : 0,
-      errorCount: 0,
-      promptTokens: p.usage.promptTokens,
-      completionTokens: p.usage.completionTokens,
-      costMicros: p.cost.amountMicros,
-      currency: p.cost.currency,
-      latencyMs: p.latencyMs,
-    }));
+    await countOnce(
+      rollups,
+      event.correlationId ?? p.correlationId,
+      bucketsFor(event.occurredAt, {
+        organizationId: p.organizationId,
+        provider: p.provider,
+        projectId: p.projectId,
+        userId: p.userId,
+        model: p.model,
+        requests: 1,
+        cacheHits: p.cacheHit ? 1 : 0,
+        errorCount: 0,
+        promptTokens: p.usage.promptTokens,
+        completionTokens: p.usage.completionTokens,
+        costMicros: p.cost.amountMicros,
+        currency: p.cost.currency,
+        latencyMs: p.latencyMs,
+      }),
+    );
     logger.debug({ correlationId: p.correlationId }, 'rollup updated');
   });
 
   events.subscribe('request.failed', async (event: DomainEvent) => {
     const p = event.payload as RequestFailedPayload;
-    await countOnce(rollups, event.correlationId ?? p.correlationId, bucketsFor(event.occurredAt, {
-      organizationId: p.organizationId,
-      provider: p.provider,
-      projectId: p.projectId,
-      userId: p.userId,
-      model: p.model,
-      requests: 1,
-      cacheHits: 0,
-      errorCount: 1,
-      promptTokens: 0,
-      completionTokens: 0,
-      costMicros: 0,
-      currency: 'USD',
-      latencyMs: p.latencyMs,
-    }));
+    await countOnce(
+      rollups,
+      event.correlationId ?? p.correlationId,
+      bucketsFor(event.occurredAt, {
+        organizationId: p.organizationId,
+        provider: p.provider,
+        projectId: p.projectId,
+        userId: p.userId,
+        model: p.model,
+        requests: 1,
+        cacheHits: 0,
+        errorCount: 1,
+        promptTokens: 0,
+        completionTokens: 0,
+        costMicros: 0,
+        currency: 'USD',
+        latencyMs: p.latencyMs,
+      }),
+    );
   });
 }
 

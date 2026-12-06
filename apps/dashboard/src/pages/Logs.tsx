@@ -25,7 +25,12 @@ export function Logs() {
     queryKey: ['logs', filters],
     queryFn: ({ pageParam, signal }) =>
       api.logs(
-        { provider: filters.provider || undefined, status: filters.status || undefined, limit: PAGE_SIZE, cursor: pageParam },
+        {
+          provider: filters.provider || undefined,
+          status: filters.status || undefined,
+          limit: PAGE_SIZE,
+          cursor: pageParam,
+        },
         signal,
       ),
     initialPageParam: undefined as string | undefined,
@@ -42,7 +47,12 @@ export function Logs() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/* The gateway matches provider exactly, so offer the known names rather than free text. */}
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label="Filter by provider" className="field">
+            <select
+              value={provider}
+              onChange={(e) => setProvider(e.target.value)}
+              aria-label="Filter by provider"
+              className="field"
+            >
               <option value="">all providers</option>
               {providers.map((p) => (
                 <option key={p} value={p}>
@@ -50,7 +60,12 @@ export function Logs() {
                 </option>
               ))}
             </select>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="field">
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              aria-label="Filter by status"
+              className="field"
+            >
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {s === '' ? 'all statuses' : s}
@@ -94,7 +109,11 @@ export function Logs() {
                       <td className="py-2.5">
                         <span className="flex items-center gap-1.5">
                           <StatusBadge status={r.status} />
-                          {r.cache_hit && <Badge tone="info" dot={false}>cache</Badge>}
+                          {r.cache_hit && (
+                            <Badge tone="info" dot={false}>
+                              cache
+                            </Badge>
+                          )}
                         </span>
                       </td>
                       <td className="py-2.5 text-right tnum">{num(r.usage.totalTokens)}</td>
@@ -103,7 +122,9 @@ export function Logs() {
                         {r.error ? (
                           <span className="text-serious">{r.error.code}</span>
                         ) : (
-                          <span className="text-ink-3" aria-hidden>{open ? '▾' : '▸'}</span>
+                          <span className="text-ink-3" aria-hidden>
+                            {open ? '▾' : '▸'}
+                          </span>
                         )}
                       </td>
                     </ExpandableRow>
@@ -115,7 +136,11 @@ export function Logs() {
         )}
         {logs.hasNextPage && (
           <div className="mt-4 text-center">
-            <button onClick={() => void logs.fetchNextPage()} disabled={logs.isFetchingNextPage} className="btn-ghost disabled:opacity-50">
+            <button
+              onClick={() => void logs.fetchNextPage()}
+              disabled={logs.isFetchingNextPage}
+              className="btn-ghost disabled:opacity-50"
+            >
               {logs.isFetchingNextPage ? 'Loading…' : 'Load more'}
             </button>
           </div>
@@ -125,7 +150,17 @@ export function Logs() {
   );
 }
 
-function Field({ label, value, mono, note }: { label: string; value: string; mono?: boolean; note?: ReactNode }) {
+function Field({
+  label,
+  value,
+  mono,
+  note,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  note?: ReactNode;
+}) {
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wide text-ink-3">{label}</div>
@@ -192,21 +227,29 @@ export function LogDetail({ item }: { item: LogItem }) {
 
       {item.status === 'cancelled' && (
         <div className="mt-4 rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-ink-2">
-          The client disconnected mid-stream, so tokens and cost cover only what was generated before that.
+          The client disconnected mid-stream, so tokens and cost cover only what was generated
+          before that.
         </div>
       )}
 
       {item.error && (
-        <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)' }}>
+        <div
+          className="mt-4 rounded-lg border p-3"
+          style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)' }}
+        >
           <div className="flex items-center gap-2 text-xs">
-            <Badge tone="critical" dot={false}>{item.error.type}</Badge>
+            <Badge tone="critical" dot={false}>
+              {item.error.type}
+            </Badge>
             <span className="font-mono text-ink-3">{item.error.code}</span>
           </div>
-          {item.error.message && <div className="mt-2 text-sm text-ink-2">{item.error.message}</div>}
+          {item.error.message && (
+            <div className="mt-2 text-sm text-ink-2">{item.error.message}</div>
+          )}
         </div>
       )}
 
-      {(item.prompt || item.response) ? (
+      {item.prompt || item.response ? (
         <div className="mt-4 space-y-3">
           {item.prompt && item.prompt.length > 0 && (
             <div>
@@ -214,8 +257,12 @@ export function LogDetail({ item }: { item: LogItem }) {
               <div className="space-y-1.5">
                 {item.prompt.map((m, i) => (
                   <div key={i} className="rounded-lg border border-line bg-surface-raised p-2.5">
-                    <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-accent">{m.role}</div>
-                    <div className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-2">{m.content}</div>
+                    <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-accent">
+                      {m.role}
+                    </div>
+                    <div className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-2">
+                      {m.content}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -224,13 +271,17 @@ export function LogDetail({ item }: { item: LogItem }) {
           {item.response && (
             <div>
               <div className="mb-1.5 text-[10px] uppercase tracking-wide text-ink-3">Response</div>
-              <div className="whitespace-pre-wrap break-words rounded-lg border border-line bg-surface-raised p-2.5 text-[13px] leading-relaxed text-ink">{item.response}</div>
+              <div className="whitespace-pre-wrap break-words rounded-lg border border-line bg-surface-raised p-2.5 text-[13px] leading-relaxed text-ink">
+                {item.response}
+              </div>
             </div>
           )}
         </div>
       ) : (
         <div className="mt-4 rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs text-ink-3">
-          Prompt &amp; response not captured. Set <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">LOG_PROMPTS=true</code> on the gateway to record them here (stores prompt content).
+          Prompt &amp; response not captured. Set{' '}
+          <code className="rounded bg-surface-hover px-1 py-0.5 text-ink">LOG_PROMPTS=true</code> on
+          the gateway to record them here (stores prompt content).
         </div>
       )}
 
@@ -241,14 +292,26 @@ export function LogDetail({ item }: { item: LogItem }) {
           </button>
 
           {err && (
-            <div role="alert" className="mt-3 rounded-lg border p-3 text-sm" style={{ borderColor: 'rgba(208,59,59,0.35)', background: 'rgba(208,59,59,0.06)', color: '#f26d6d' }}>
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border p-3 text-sm"
+              style={{
+                borderColor: 'rgba(208,59,59,0.35)',
+                background: 'rgba(208,59,59,0.06)',
+                color: '#f26d6d',
+              }}
+            >
               {err}
             </div>
           )}
           {result && (
             <div className="mt-3 rounded-lg border border-line bg-surface-raised p-4">
-              <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{result.explanation}</div>
-              <div className="mt-2 text-[11px] text-ink-3">Explained by {result.via.provider} · {result.via.model}</div>
+              <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                {result.explanation}
+              </div>
+              <div className="mt-2 text-[11px] text-ink-3">
+                Explained by {result.via.provider} · {result.via.model}
+              </div>
             </div>
           )}
         </div>

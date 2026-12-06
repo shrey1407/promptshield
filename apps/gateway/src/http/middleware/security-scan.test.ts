@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
-import type { AuthPrincipal, DomainEvent, EffectivePolicy, EventBus, SecurityPolicy } from '@promptshield/core';
+import type {
+  AuthPrincipal,
+  DomainEvent,
+  EffectivePolicy,
+  EventBus,
+  SecurityPolicy,
+} from '@promptshield/core';
 import { SecurityBlockedError } from '@promptshield/core';
-import { InMemoryDetectorRegistry, registerBuiltInDetectors } from '../../infrastructure/security/detectors';
+import {
+  InMemoryDetectorRegistry,
+  registerBuiltInDetectors,
+} from '../../infrastructure/security/detectors';
 import { SecurityService } from '../../services/security.service';
 import { securityScan } from './security-scan';
 
@@ -22,7 +31,13 @@ const principal: AuthPrincipal = {
 function policy(onViolation: SecurityPolicy['onViolation']): EffectivePolicy {
   return {
     rateLimit: { requestsPerMin: 100 },
-    cache: { enabled: false, ttlSeconds: 60, scope: 'project', semantic: false, semanticThreshold: 0.95 },
+    cache: {
+      enabled: false,
+      ttlSeconds: 60,
+      scope: 'project',
+      semantic: false,
+      semanticThreshold: 0.95,
+    },
     security: {
       enabled: true,
       onViolation,
@@ -41,7 +56,9 @@ async function run(body: unknown, onViolation: SecurityPolicy['onViolation'] = '
   const events: DomainEvent[] = [];
   const bus: EventBus = { publish: async (e) => void events.push(e), subscribe: () => undefined };
   const req = { body } as Request;
-  const res = { locals: { policy: policy(onViolation), principal, correlationId: 'c1' } } as unknown as Response;
+  const res = {
+    locals: { policy: policy(onViolation), principal, correlationId: 'c1' },
+  } as unknown as Response;
   const err = await new Promise<unknown>((resolve) => {
     void securityScan(new SecurityService(registry), bus, 'mock')(req, res, resolve);
   });
@@ -50,7 +67,11 @@ async function run(body: unknown, onViolation: SecurityPolicy['onViolation'] = '
 
 describe('securityScan middleware (embeddings)', () => {
   it('scans `input` even when the body also carries an empty `messages` array (was a bypass)', async () => {
-    const { body, events } = await run({ model: 'm', input: 'mail alice@example.com', messages: [] });
+    const { body, events } = await run({
+      model: 'm',
+      input: 'mail alice@example.com',
+      messages: [],
+    });
     expect(body.input).toBe('mail [REDACTED:email]');
     expect(events.map((e) => e.name)).toEqual(['security.violation']);
   });
@@ -61,7 +82,10 @@ describe('securityScan middleware (embeddings)', () => {
   });
 
   it('blocks on `input` in block mode', async () => {
-    const { err } = await run({ model: 'm', input: 'mail alice@example.com', messages: [{ role: 'user', content: 'hi' }] }, 'block');
+    const { err } = await run(
+      { model: 'm', input: 'mail alice@example.com', messages: [{ role: 'user', content: 'hi' }] },
+      'block',
+    );
     expect(err).toBeInstanceOf(SecurityBlockedError);
   });
 

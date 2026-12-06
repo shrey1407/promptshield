@@ -47,7 +47,10 @@ async function main(): Promise<void> {
       );
     } else {
       await seedDevKey(container.repos, config.PROMPTSHIELD_DEV_KEY, logger);
-      logger.info({ key: config.PROMPTSHIELD_DEV_KEY }, 'memory mode: dev API key is active (Bearer token)');
+      logger.info(
+        { key: config.PROMPTSHIELD_DEV_KEY },
+        'memory mode: dev API key is active (Bearer token)',
+      );
     }
   }
 

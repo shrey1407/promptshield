@@ -65,7 +65,10 @@ export class EmbeddingsService {
       // settle with the real cost, refund if the provider call fails.
       const unpriced = adapter.hasPricing?.(req.model) === false;
       const promptTokens = req.input.reduce((n, s) => n + estimateTokens(s), 0);
-      const estimate = adapter.estimateCost({ promptTokens, completionTokens: 0, totalTokens: promptTokens }, req.model);
+      const estimate = adapter.estimateCost(
+        { promptTokens, completionTokens: 0, totalTokens: promptTokens },
+        req.model,
+      );
       const reservation = await this.deps.budget.reserve(
         principal,
         estimate.amountMicros,
@@ -102,7 +105,13 @@ export class EmbeddingsService {
         metadata: req.metadata,
       };
       await this.deps.events.publish(
-        makeEvent('request.completed', principal.organizationId, payload, this.clock.now().getTime(), correlationId),
+        makeEvent(
+          'request.completed',
+          principal.organizationId,
+          payload,
+          this.clock.now().getTime(),
+          correlationId,
+        ),
       );
 
       return { response, cost, latencyMs };
@@ -123,7 +132,13 @@ export class EmbeddingsService {
         error,
       };
       await this.deps.events.publish(
-        makeEvent('request.failed', principal.organizationId, payload, this.clock.now().getTime(), correlationId),
+        makeEvent(
+          'request.failed',
+          principal.organizationId,
+          payload,
+          this.clock.now().getTime(),
+          correlationId,
+        ),
       );
       throw err;
     }

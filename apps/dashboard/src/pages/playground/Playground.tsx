@@ -11,7 +11,10 @@ import { useChatRun } from './useChatRun';
 export function Playground() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.meta() });
   const [draft, setDraft] = useState<ChatDraft>(INITIAL_DRAFT);
-  const update = useCallback((patch: Partial<ChatDraft>) => setDraft((d) => ({ ...d, ...patch })), []);
+  const update = useCallback(
+    (patch: Partial<ChatDraft>) => setDraft((d) => ({ ...d, ...patch })),
+    [],
+  );
   const run = useChatRun();
   const promptRef = useRef<HTMLTextAreaElement>(null);
 

@@ -38,7 +38,9 @@ const GUARDRAIL_DEMOS: GuardrailDemo[] = [
 export function GuardrailDemos({ onTry }: { onTry: (patch: GuardrailDemo['patch']) => void }) {
   return (
     <Card title="Try the gateway's guardrails" className="mt-4">
-      <p className="-mt-2 mb-3 text-xs text-ink-3">Each card fills in the request above — then press Send.</p>
+      <p className="-mt-2 mb-3 text-xs text-ink-3">
+        Each card fills in the request above — then press Send.
+      </p>
       <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
         {GUARDRAIL_DEMOS.map((demo) => (
           <button
@@ -49,7 +51,9 @@ export function GuardrailDemos({ onTry }: { onTry: (patch: GuardrailDemo['patch'
           >
             <div className="mb-1 flex items-center justify-between gap-2 font-medium text-ink">
               {demo.title}
-              <span className="shrink-0 text-xs font-normal text-accent opacity-70 transition group-hover:opacity-100">Try it →</span>
+              <span className="shrink-0 text-xs font-normal text-accent opacity-70 transition group-hover:opacity-100">
+                Try it →
+              </span>
             </div>
             <div className="text-xs leading-relaxed text-ink-2">{demo.description}</div>
           </button>

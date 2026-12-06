@@ -71,12 +71,18 @@ export function settingsController(deps: SettingsDeps) {
 
     createKey: wrap(async (req, res) => {
       const parsed = createKeySchema.safeParse(req.body);
-      if (!parsed.success) throw new InvalidRequestError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+      if (!parsed.success)
+        throw new InvalidRequestError(
+          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        );
       const result = await deps.apiKeys.create(principal(res), {
         ...parsed.data,
         allowedProviders: parsed.data.allowedProviders ?? null,
       });
-      await deps.auditService.record(principal(res), 'apikey.created', { type: 'apikey', id: result.apiKey.id });
+      await deps.auditService.record(principal(res), 'apikey.created', {
+        type: 'apikey',
+        id: result.apiKey.id,
+      });
       // The `secret` is returned exactly once here and never stored in the clear.
       return result;
     }),
@@ -92,9 +98,15 @@ export function settingsController(deps: SettingsDeps) {
 
     updatePolicy: wrap(async (req, res) => {
       const parsed = policyPatchSchema.safeParse(req.body);
-      if (!parsed.success) throw new InvalidRequestError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+      if (!parsed.success)
+        throw new InvalidRequestError(
+          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        );
       const effective = await deps.settings.updatePolicy(principal(res), parsed.data);
-      await deps.auditService.record(principal(res), 'policy.updated', { type: 'policy', id: principal(res).organizationId });
+      await deps.auditService.record(principal(res), 'policy.updated', {
+        type: 'policy',
+        id: principal(res).organizationId,
+      });
       return effective;
     }),
 
@@ -102,7 +114,10 @@ export function settingsController(deps: SettingsDeps) {
 
     createUser: wrap(async (req, res) => {
       const parsed = createUserSchema.safeParse(req.body);
-      if (!parsed.success) throw new InvalidRequestError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+      if (!parsed.success)
+        throw new InvalidRequestError(
+          parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        );
       const user = await deps.users.create(principal(res), parsed.data);
       await deps.auditService.record(principal(res), 'user.created', { type: 'user', id: user.id });
       return user;
@@ -110,7 +125,10 @@ export function settingsController(deps: SettingsDeps) {
 
     deleteUser: wrap(async (req, res) => {
       await deps.users.remove(principal(res), req.params.id);
-      await deps.auditService.record(principal(res), 'user.deleted', { type: 'user', id: req.params.id });
+      await deps.auditService.record(principal(res), 'user.deleted', {
+        type: 'user',
+        id: req.params.id,
+      });
       return { ok: true };
     }),
   };

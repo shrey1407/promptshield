@@ -55,15 +55,37 @@ export function createApp(c: Container): Express {
   const v1 = express.Router();
   v1.use(authenticate(c.authStrategy));
   const limiter = rateLimit(c.rateLimiter, c.policyService, c.events);
-  const scan = securityScan(c.securityService, c.events, c.config.DEFAULT_PROVIDER, c.config.SECURITY_STORE_SAMPLE);
+  const scan = securityScan(
+    c.securityService,
+    c.events,
+    c.config.DEFAULT_PROVIDER,
+    c.config.SECURITY_STORE_SAMPLE,
+  );
   // /v1/chat + /v1/chat/completions scan inside ChatService (the choke point that also covers
   // template-rendered + workflow prompts), so no `scan` middleware here. Embeddings still use it.
-  v1.post('/chat', limiter, chatController(c.chatService, c.templateService, c.config.DEFAULT_PROVIDER));
+  v1.post(
+    '/chat',
+    limiter,
+    chatController(c.chatService, c.templateService, c.config.DEFAULT_PROVIDER),
+  );
   // OpenAI-wire-compatible surface — existing OpenAI SDKs work by swapping base_url + key.
-  v1.post('/chat/completions', limiter, openaiChatController(c.chatService, c.registry, c.config.DEFAULT_PROVIDER));
+  v1.post(
+    '/chat/completions',
+    limiter,
+    openaiChatController(c.chatService, c.registry, c.config.DEFAULT_PROVIDER),
+  );
   // Anthropic-wire-compatible surface — Anthropic SDKs work the same way.
-  v1.post('/messages', limiter, anthropicMessagesController(c.chatService, c.registry, c.config.DEFAULT_PROVIDER));
-  v1.post('/embeddings', limiter, scan, embeddingsController(c.embeddingsService, c.config.DEFAULT_PROVIDER));
+  v1.post(
+    '/messages',
+    limiter,
+    anthropicMessagesController(c.chatService, c.registry, c.config.DEFAULT_PROVIDER),
+  );
+  v1.post(
+    '/embeddings',
+    limiter,
+    scan,
+    embeddingsController(c.embeddingsService, c.config.DEFAULT_PROVIDER),
+  );
   v1.post('/workflows/run', limiter, workflowController(c.workflowService));
   v1.post(
     '/audio/transcriptions',

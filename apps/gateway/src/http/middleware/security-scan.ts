@@ -57,7 +57,13 @@ export function securityScan(
         topCategory: result.topCategory,
       };
       await events.publish(
-        makeEvent('security.violation', principal.organizationId, payload, Date.now(), payload.correlationId),
+        makeEvent(
+          'security.violation',
+          principal.organizationId,
+          payload,
+          Date.now(),
+          payload.correlationId,
+        ),
       );
 
       if (result.decision === 'block') {
@@ -98,16 +104,33 @@ function textSlots(body: unknown): TextSlot[] {
     for (const m of b.messages as Array<{ role?: unknown; content?: unknown } | null>) {
       if (m && typeof m.content === 'string') {
         const role = typeof m.role === 'string' ? (m.role as ChatRole) : undefined;
-        slots.push({ text: m.content, role, write: (v) => { m.content = v; } });
+        slots.push({
+          text: m.content,
+          role,
+          write: (v) => {
+            m.content = v;
+          },
+        });
       }
     }
   }
   if (b && typeof b.input === 'string') {
-    slots.push({ text: b.input, write: (v) => { b.input = v; } });
+    slots.push({
+      text: b.input,
+      write: (v) => {
+        b.input = v;
+      },
+    });
   } else if (b && Array.isArray(b.input)) {
     const items = b.input as unknown[];
     items.forEach((item, i) => {
-      if (typeof item === 'string') slots.push({ text: item, write: (v) => { items[i] = v; } });
+      if (typeof item === 'string')
+        slots.push({
+          text: item,
+          write: (v) => {
+            items[i] = v;
+          },
+        });
     });
   }
   return slots;

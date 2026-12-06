@@ -40,8 +40,14 @@ describe.skipIf(!url)('RedisStreamsEventBus (integration, needs REDIS_TEST_URL)'
   };
 
   /** A worker whose stale-entry sweep runs fast enough for a test to observe. */
-  const startWorker = async (name: string, handler: EventHandler): Promise<RedisStreamsEventBus> => {
-    const bus = new RedisStreamsEventBus(connect(), connect, silent, name, { claimIdleMs: 100, claimIntervalMs: 50 });
+  const startWorker = async (
+    name: string,
+    handler: EventHandler,
+  ): Promise<RedisStreamsEventBus> => {
+    const bus = new RedisStreamsEventBus(connect(), connect, silent, name, {
+      claimIdleMs: 100,
+      claimIntervalMs: 50,
+    });
     bus.subscribe('audit.action', handler);
     await bus.startConsumer();
     buses.push(bus);
@@ -74,7 +80,16 @@ describe.skipIf(!url)('RedisStreamsEventBus (integration, needs REDIS_TEST_URL)'
     await admin.xgroup('CREATE', EVENT_STREAM, CONSUMER_GROUP, '$', 'MKSTREAM');
     await admin.xadd(EVENT_STREAM, '*', 'data', JSON.stringify(event(7)));
     // This consumer takes delivery, then "crashes": the entry stays pending under its name.
-    await admin.xreadgroup('GROUP', CONSUMER_GROUP, 'crashed-worker', 'COUNT', 10, 'STREAMS', EVENT_STREAM, '>');
+    await admin.xreadgroup(
+      'GROUP',
+      CONSUMER_GROUP,
+      'crashed-worker',
+      'COUNT',
+      10,
+      'STREAMS',
+      EVENT_STREAM,
+      '>',
+    );
     expect(await pending()).toBe(1);
 
     const seen: DomainEvent[] = [];

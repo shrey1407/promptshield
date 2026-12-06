@@ -161,7 +161,8 @@ export class MongoRequestRepository
       .toArray();
     const hasMore = docs.length > limit;
     const items = docs.slice(0, limit).map((d) => fromDoc<RequestRecord>(d)!);
-    const nextCursor = hasMore && items.length > 0 ? items[items.length - 1]!.createdAt.toISOString() : null;
+    const nextCursor =
+      hasMore && items.length > 0 ? items[items.length - 1]!.createdAt.toISOString() : null;
     return { items, nextCursor };
   }
 

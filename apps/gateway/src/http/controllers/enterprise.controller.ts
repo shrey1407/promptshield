@@ -1,5 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
-import { type AuthPrincipal, type RequestRepository, InvalidRequestError } from '@promptshield/core';
+import {
+  type AuthPrincipal,
+  type RequestRepository,
+  InvalidRequestError,
+} from '@promptshield/core';
 import type { AnalyticsService } from '../../services/analytics.service';
 import type { AuditService } from '../../services/audit.service';
 
@@ -36,7 +40,9 @@ export function enterpriseController(deps: EnterpriseDeps) {
 
         if ((req.query.format as string) === 'csv') {
           const header = 'project,cost_usd,requests,tokens';
-          const body = rows.map((r) => `${r.project},${r.cost_usd},${r.requests},${r.tokens}`).join('\n');
+          const body = rows
+            .map((r) => `${r.project},${r.cost_usd},${r.requests},${r.tokens}`)
+            .join('\n');
           res.setHeader('content-type', 'text/csv');
           res.setHeader('content-disposition', 'attachment; filename="chargeback.csv"');
           res.send(`${header}\n${body}\n`);

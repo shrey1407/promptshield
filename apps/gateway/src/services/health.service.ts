@@ -45,7 +45,14 @@ export class HealthService {
     return this.registry.list().map((provider) => {
       const h = byProvider.get(provider);
       if (!h) {
-        return { provider, status: 'unknown', latencyMs: 0, successRate: 0, errorRate: 0, checkedAt: null };
+        return {
+          provider,
+          status: 'unknown',
+          latencyMs: 0,
+          successRate: 0,
+          errorRate: 0,
+          checkedAt: null,
+        };
       }
       return {
         provider,

@@ -14,19 +14,42 @@ import { MockAdapter } from '../mock/mock.adapter';
 class TestAdapter extends BaseAdapter {
   readonly name = 'test';
   protected models: ModelDescriptor[] = [
-    { id: 'known', contextWindow: 1000, pricing: { inputPer1kMicros: 2000, outputPer1kMicros: 4000, currency: 'USD' } },
-    { id: 'placeholder', contextWindow: 1000, pricing: { inputPer1kMicros: 0, outputPer1kMicros: 0, currency: 'USD' } },
+    {
+      id: 'known',
+      contextWindow: 1000,
+      pricing: { inputPer1kMicros: 2000, outputPer1kMicros: 4000, currency: 'USD' },
+    },
+    {
+      id: 'placeholder',
+      contextWindow: 1000,
+      pricing: { inputPer1kMicros: 0, outputPer1kMicros: 0, currency: 'USD' },
+    },
   ];
   protected fallbackPricing = { inputPer1kMicros: 100, outputPer1kMicros: 200, currency: 'USD' };
-  protected async invoke(_req: NormalizedChatRequest, ctx: AdapterContext): Promise<NormalizedChatResponse> {
+  protected async invoke(
+    _req: NormalizedChatRequest,
+    ctx: AdapterContext,
+  ): Promise<NormalizedChatResponse> {
     await this.postJson('https://provider.test/v1/chat', {}, {}, ctx);
-    return { message: { role: 'assistant', content: '' }, usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, finishReason: 'stop' };
+    return {
+      message: { role: 'assistant', content: '' },
+      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      finishReason: 'stop',
+    };
   }
 }
 
 const usage = { promptTokens: 1000, completionTokens: 1000, totalTokens: 2000 };
-const req: NormalizedChatRequest = { provider: 'test', model: 'known', messages: [{ role: 'user', content: 'hi' }] };
-const ctx = (): AdapterContext => ({ credential: {}, signal: new AbortController().signal, correlationId: 't' });
+const req: NormalizedChatRequest = {
+  provider: 'test',
+  model: 'known',
+  messages: [{ role: 'user', content: 'hi' }],
+};
+const ctx = (): AdapterContext => ({
+  credential: {},
+  signal: new AbortController().signal,
+  correlationId: 't',
+});
 
 describe('BaseAdapter pricing', () => {
   it('prices a catalog model from its own pricing', () => {
@@ -73,7 +96,8 @@ describe('BaseAdapter circuit breaker', () => {
     for (const status of [400, 404, 422, 429]) {
       const a = new TestAdapter();
       respondWith(status);
-      for (let i = 0; i < 8; i += 1) await expect(a.chat(req, ctx())).rejects.toThrow(ProviderError);
+      for (let i = 0; i < 8; i += 1)
+        await expect(a.chat(req, ctx())).rejects.toThrow(ProviderError);
       expect(a.isCircuitOpen()).toBe(false);
     }
   });
@@ -90,13 +114,19 @@ describe('BaseAdapter circuit breaker', () => {
 
   it('counts network failures as provider faults', async () => {
     const a = new TestAdapter();
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('fetch failed'))),
+    );
     for (let i = 0; i < 5; i += 1) await expect(a.chat(req, ctx())).rejects.toThrow(/fetch failed/);
     expect(a.isCircuitOpen()).toBe(true);
   });
 
   it('carries the upstream status on ProviderError', async () => {
     respondWith(404);
-    await expect(new TestAdapter().chat(req, ctx())).rejects.toMatchObject({ status: 404, retryable: false });
+    await expect(new TestAdapter().chat(req, ctx())).rejects.toMatchObject({
+      status: 404,
+      retryable: false,
+    });
   });
 });
