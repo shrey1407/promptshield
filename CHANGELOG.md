@@ -6,6 +6,16 @@ All notable changes to PromptShield are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-06
+
+First public release of the gateway: native `POST /v1/chat`, 15 providers behind one API,
+auth/tenancy (Organizations → Projects → API Keys → Users) with RBAC, usage + cost analytics
+(micro-units, day/month rollups), exact + semantic prompt caching, rate limiting, budgets, alerts,
+audit, provider health + balance monitoring, the security detection pipeline (PII/secrets/IDs +
+injection), routing strategies with fallback, prompt templates + A/B, workflows, eval scorecards, and
+the React dashboard. Runs on in-memory backends with zero infrastructure; Mongo/Redis switchable by
+env. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how it all fits together.
+
 ### Added
 - **Tooling:** ESLint (typescript-eslint + React hooks/refresh) and Prettier checks in CI; the
   codebase is formatted and lint-clean.
@@ -70,12 +80,5 @@ All notable changes to PromptShield are documented here. The format is based on
 - The `@promptshield/sdk` package is now publishable (`publishConfig.access: public`). A compiled
   `dist` build (so non-bundler consumers can `require`/`import` without TS) is a planned follow-up.
 
-## [0.1.0] — initial
-
-First self-hosted build of the gateway: native `POST /v1/chat`, 15 providers behind one API,
-auth/tenancy (Organizations → Projects → API Keys → Users) with RBAC, usage + cost analytics
-(micro-units, day/month rollups), exact + semantic prompt caching, rate limiting, budgets, alerts,
-audit, provider health + balance monitoring, the security detection pipeline (PII/secrets/IDs +
-injection), routing strategies with fallback, prompt templates + A/B, workflows, eval scorecards, and
-the React dashboard. Runs on in-memory backends with zero infrastructure; Mongo/Redis switchable by
-env. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how it all fits together.
+[Unreleased]: https://github.com/shrey1407/promptshield/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/shrey1407/promptshield/releases/tag/v0.1.0

@@ -2,14 +2,13 @@ name: Publish Docker images
 
 # Builds and pushes the gateway and dashboard images to GitHub Container Registry (GHCR):
 # ghcr.io/<owner>/gateway and ghcr.io/<owner>/dashboard, which the Helm chart's values.yaml uses.
-# Triggers on a version tag or a release, and can be run manually. No secrets needed — uses the
-# built-in GITHUB_TOKEN. New GHCR packages are private until you change their visibility.
+# Triggers on a version tag (a GitHub Release is created from that same tag, so it isn't a second
+# trigger — that would publish twice) and can be run manually. No secrets needed — uses the built-in
+# GITHUB_TOKEN. New GHCR packages are private until you change their visibility.
 # The security sidecars (docker/*-guard) are not published here; operators build and push them.
 on:
   push:
     tags: ['v*']
-  release:
-    types: [published]
   workflow_dispatch:
 
 jobs:
