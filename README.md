@@ -99,19 +99,24 @@ admin (`admin@promptshield.local` / `admin`), and the `mock` provider. Add a rea
 `OPENAI_API_KEY` (or any `<PROVIDER>_API_KEY`) and `DEFAULT_PROVIDER`. Every switch is documented in the
 **[Environment Reference](docs/ENVIRONMENT.md)**.
 
-**Docker:**
+**Docker** — prebuilt images for amd64 and arm64 on GHCR, no build step:
 
 ```bash
-docker build -f docker/Dockerfile.gateway -t promptshield-gateway .
-
 # Local try-out: dev mode keeps the zero-config defaults above.
-docker run -p 8080:8080 -e NODE_ENV=development promptshield-gateway
+docker run -p 8080:8080 -e NODE_ENV=development ghcr.io/shrey1407/gateway:0.1.0
 
 # Anything reachable by others: the image is secure by default (NODE_ENV=production) — it refuses
 # the default admin password and doesn't seed the public dev key; create keys from the dashboard.
 docker run -p 8080:8080 -e JWT_SECRET="$(openssl rand -hex 32)" \
-  -e DASHBOARD_ADMIN_PASSWORD='<a real password>' promptshield-gateway
+  -e DASHBOARD_ADMIN_PASSWORD='<a real password>' ghcr.io/shrey1407/gateway:0.1.0
+
+# The dashboard, proxying to that gateway (http://localhost:5173):
+docker run -p 5173:80 --add-host=host.docker.internal:host-gateway \
+  -e GATEWAY_UPSTREAM=http://host.docker.internal:8080 ghcr.io/shrey1407/dashboard:0.1.0
 ```
+
+To build the images yourself: `docker build -f docker/Dockerfile.gateway -t promptshield-gateway .`
+(and `docker/Dockerfile.dashboard` for the dashboard).
 
 **See the "aha" in 60 seconds** (with the gateway running):
 
