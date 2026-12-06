@@ -92,7 +92,12 @@ describe('RoutingService', () => {
         { provider: 'openai', model: 'gpt-4o' },
         { provider: 'groq', model: 'llama-3.1-8b-instant' },
       ]),
-    ).toEqual(['groq/llama-3.1-8b-instant', 'openai/gpt-4o', 'openrouter/some/live-model', 'gmi/openai/gpt-4o']);
+    ).toEqual([
+      'groq/llama-3.1-8b-instant',
+      'openai/gpt-4o',
+      'openrouter/some/live-model',
+      'gmi/openai/gpt-4o',
+    ]);
   });
 
   it('still ranks genuinely free local models first for cheapest', async () => {
@@ -115,9 +120,9 @@ describe('RoutingService', () => {
     ]);
     expect(
       await order(routing, 'fastest', [
-        { provider: 'deepseek', model: 'deepseek-chat' },
-        { provider: 'gemini', model: 'gemini-2.0-flash' },
-        { provider: 'anthropic', model: 'claude-3-5-haiku-latest' },
+        { provider: 'deepseek', model: 'deepseek-flash' },
+        { provider: 'gemini', model: 'gemini-3.8-flash' },
+        { provider: 'anthropic', model: 'claude-haiku-5-5' },
         { provider: 'together', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' }, // no snapshot
         { provider: 'groq', model: 'llama-3.1-8b-instant' },
         { provider: 'openai', model: 'gpt-4o-mini' },
@@ -125,10 +130,10 @@ describe('RoutingService', () => {
     ).toEqual([
       'openai/gpt-4o-mini',
       'groq/llama-3.1-8b-instant',
-      'anthropic/claude-3-5-haiku-latest',
+      'anthropic/claude-haiku-5-5',
       'together/meta-llama/Llama-3.3-70B-Instruct-Turbo',
-      'deepseek/deepseek-chat',
-      'gemini/gemini-2.0-flash',
+      'deepseek/deepseek-flash',
+      'gemini/gemini-3.8-flash',
     ]);
   });
 });

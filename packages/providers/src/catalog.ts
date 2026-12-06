@@ -1,7 +1,10 @@
 /**
  * Catalog of OpenAI-compatible providers. Adding one of this family = one entry here
- * (name, base URL, model+pricing table). Pricing is micro-units per 1K tokens and is
- * illustrative — operators can override via provider config. See docs/07-provider-adapters.md.
+ * (name, base URL, model+pricing table). These are curated defaults — `/api/models/live` lists a
+ * provider's full, current model set. Model ids were last checked against each provider's own model
+ * list in 2026-12; prices are list prices (micro-USD per 1K tokens) from the provider's pricing page
+ * or OpenRouter's first-party listing. `usd(0, 0)` on a paid provider means "price unknown": such
+ * requests are flagged `pricingUnknown`, and blocking budgets refuse them rather than count $0.
  */
 import type { ModelDescriptor, ProviderCapabilities, ProviderName } from '@promptshield/core';
 import type { BillingSpec } from './base/openai-compatible.adapter';
@@ -29,6 +32,7 @@ export const OPENAI_COMPATIBLE_PROVIDERS: CompatProviderDef[] = [
     models: [
       { id: 'gpt-4o', contextWindow: 128_000, pricing: usd(2_500, 10_000) },
       { id: 'gpt-4o-mini', contextWindow: 128_000, pricing: usd(150, 600) },
+      { id: 'gpt-5-mini', contextWindow: 400_000, pricing: usd(250, 2_000) },
       { id: 'text-embedding-3-small', contextWindow: 8_191, pricing: usd(20, 0) },
       { id: 'text-embedding-3-large', contextWindow: 8_191, pricing: usd(130, 0) },
     ],
@@ -38,17 +42,22 @@ export const OPENAI_COMPATIBLE_PROVIDERS: CompatProviderDef[] = [
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     capabilities: { chat: true, stream: true, embeddings: false },
     models: [
-      { id: 'deepseek-chat', contextWindow: 64_000, pricing: usd(270, 1_100) },
-      { id: 'deepseek-reasoner', contextWindow: 64_000, pricing: usd(550, 2_190) },
+      // Peak-hour list prices (off-peak is half; cached input is cheaper).
+      { id: 'deepseek-flash', contextWindow: 1_000_000, pricing: usd(300, 1_200) },
+      { id: 'deepseek-v4-pro', contextWindow: 1_000_000, pricing: usd(1_320, 3_960) },
     ],
     // GET https://api.deepseek.com/user/balance (Bearer) → balance_infos[0].total_balance
     billing: {
       url: 'https://api.deepseek.com/user/balance',
       extract: (data) => {
-        const info = (data as { balance_infos?: Array<{ currency: string; total_balance: string }> })
-          .balance_infos?.[0];
+        const info = (
+          data as { balance_infos?: Array<{ currency: string; total_balance: string }> }
+        ).balance_infos?.[0];
         if (!info) return null;
-        return { balanceMicros: Math.round(parseFloat(info.total_balance) * 1_000_000), currency: info.currency };
+        return {
+          balanceMicros: Math.round(parseFloat(info.total_balance) * 1_000_000),
+          currency: info.currency,
+        };
       },
     },
   },
@@ -67,9 +76,9 @@ export const OPENAI_COMPATIBLE_PROVIDERS: CompatProviderDef[] = [
     capabilities: { chat: true, stream: true, embeddings: false },
     models: [
       {
-        id: 'accounts/fireworks/models/llama-v3p1-70b-instruct',
-        contextWindow: 128_000,
-        pricing: usd(900, 900),
+        id: 'accounts/fireworks/models/deepseek-v4p1-flash',
+        contextWindow: 1_000_000,
+        pricing: usd(0, 0), // price unknown — see header
       },
     ],
   },
@@ -91,7 +100,7 @@ export const OPENAI_COMPATIBLE_PROVIDERS: CompatProviderDef[] = [
     capabilities: { chat: true, stream: true, embeddings: false },
     models: [
       { id: 'openai/gpt-4o-mini', contextWindow: 128_000, pricing: usd(150, 600) },
-      { id: 'anthropic/claude-3.5-sonnet', contextWindow: 200_000, pricing: usd(3_000, 15_000) },
+      { id: 'anthropic/claude-sonnet-5.5', contextWindow: 1_000_000, pricing: usd(2_000, 10_000) },
     ],
     // GET https://openrouter.ai/api/v1/credits (Bearer) → data.{total_credits,total_usage}.
     // Free-tier accounts have $0 purchased with small usage, so remaining can go slightly
@@ -143,7 +152,6 @@ export const OPENAI_COMPATIBLE_PROVIDERS: CompatProviderDef[] = [
     capabilities: { chat: true, stream: true, embeddings: false },
     models: [
       { id: 'qwen-plus', contextWindow: 131_000, pricing: usd(400, 1_200) },
-      { id: 'qwen-turbo', contextWindow: 1_000_000, pricing: usd(50, 200) },
       { id: 'qwen-max', contextWindow: 32_000, pricing: usd(1_600, 6_400) },
     ],
   },
@@ -175,8 +183,9 @@ export const OPENAI_COMPATIBLE_PROVIDERS: CompatProviderDef[] = [
     defaultBaseUrl: 'https://api.moonshot.ai/v1',
     capabilities: { chat: true, stream: true, embeddings: false },
     models: [
-      { id: 'kimi-k2-0711-preview', contextWindow: 128_000, pricing: usd(0, 0) },
-      { id: 'moonshot-v1-128k', contextWindow: 128_000, pricing: usd(0, 0) },
+      // K2 models retire at the end of 2026; prices unknown — see header.
+      { id: 'kimi-k3', contextWindow: 1_000_000, pricing: usd(0, 0) },
+      { id: 'kimi-k3.1-pro', contextWindow: 1_000_000, pricing: usd(0, 0) },
     ],
     // GET /v1/users/me/balance (Bearer) → data.available_balance
     billing: {

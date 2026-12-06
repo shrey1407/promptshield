@@ -256,7 +256,7 @@ with per-candidate retry (`RETRY_MAX`, on timeouts, `429` and `5xx`) + cross-pro
     "strategy": "cheapest",                 // explicit | cheapest | fastest | fallback | balanced
     "candidates": [
       { "provider": "openai",     "model": "gpt-4o-mini" },
-      { "provider": "deepseek",   "model": "deepseek-chat" },
+      { "provider": "deepseek",   "model": "deepseek-flash" },
       { "provider": "groq",       "model": "llama-3.1-8b-instant" }
     ]
   }

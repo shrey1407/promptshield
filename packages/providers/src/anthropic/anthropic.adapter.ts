@@ -42,16 +42,22 @@ const DEFAULT_MAX_TOKENS = 1024;
 export class AnthropicAdapter extends BaseAdapter {
   readonly name = 'anthropic';
   capabilities = { chat: true, stream: true, embeddings: false };
+  // Curated defaults (ids checked against Anthropic's model list, list prices per 1K tokens, 2026-12).
   protected models: ModelDescriptor[] = [
     {
-      id: 'claude-3-5-sonnet-latest',
-      contextWindow: 200_000,
-      pricing: { inputPer1kMicros: 3_000, outputPer1kMicros: 15_000, currency: 'USD' },
+      id: 'claude-sonnet-5-5',
+      contextWindow: 1_000_000,
+      pricing: { inputPer1kMicros: 2_000, outputPer1kMicros: 10_000, currency: 'USD' },
     },
     {
-      id: 'claude-3-5-haiku-latest',
-      contextWindow: 200_000,
-      pricing: { inputPer1kMicros: 800, outputPer1kMicros: 4_000, currency: 'USD' },
+      id: 'claude-haiku-5-5',
+      contextWindow: 1_000_000,
+      pricing: { inputPer1kMicros: 100, outputPer1kMicros: 500, currency: 'USD' },
+    },
+    {
+      id: 'claude-opus-5-5',
+      contextWindow: 1_000_000,
+      pricing: { inputPer1kMicros: 4_000, outputPer1kMicros: 20_000, currency: 'USD' },
     },
   ];
 
@@ -128,10 +134,16 @@ export class AnthropicAdapter extends BaseAdapter {
 
   async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
     if (this.isCircuitOpen()) {
-      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'circuit breaker open' };
+      return {
+        status: 'down',
+        latencyMs: 0,
+        checkedAt: new Date(),
+        detail: 'circuit breaker open',
+      };
     }
     const apiKey = ctx.credential.apiKey ?? this.config.apiKey;
-    if (!apiKey) return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'missing credential' };
+    if (!apiKey)
+      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'missing credential' };
     return { status: 'healthy', latencyMs: 0, checkedAt: new Date() };
   }
 
@@ -176,7 +188,12 @@ export class AnthropicAdapter extends BaseAdapter {
     }
     const promptTokens = req.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
     const completionTokens = estimateTokens(content);
-    return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens, estimated: true };
+    return {
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      estimated: true,
+    };
   }
 }
 

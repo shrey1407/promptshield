@@ -34,15 +34,20 @@ interface GeminiResponse {
 
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
-const usd = (i: number, o: number) => ({ inputPer1kMicros: i, outputPer1kMicros: o, currency: 'USD' });
+const usd = (i: number, o: number) => ({
+  inputPer1kMicros: i,
+  outputPer1kMicros: o,
+  currency: 'USD',
+});
 
 export class GeminiAdapter extends BaseAdapter {
   readonly name = 'gemini';
   capabilities = { chat: true, stream: true, embeddings: false };
+  // Curated defaults (ids checked against Google's model list, list prices per 1K tokens, 2026-12).
   protected models: ModelDescriptor[] = [
-    { id: 'gemini-1.5-flash', contextWindow: 1_000_000, pricing: usd(75, 300) },
-    { id: 'gemini-1.5-pro', contextWindow: 2_000_000, pricing: usd(1_250, 5_000) },
-    { id: 'gemini-2.0-flash', contextWindow: 1_000_000, pricing: usd(100, 400) },
+    { id: 'gemini-3.8-flash', contextWindow: 1_048_576, pricing: usd(825, 4_125) },
+    { id: 'gemini-4-hydrogen', contextWindow: 1_048_576, pricing: usd(1_500, 7_500) },
+    { id: 'gemini-4-argon', contextWindow: 1_048_576, pricing: usd(4_000, 20_000) },
   ];
 
   constructor(private readonly config: ProviderRuntimeConfig = {}) {
@@ -109,10 +114,16 @@ export class GeminiAdapter extends BaseAdapter {
 
   async healthCheck(ctx: AdapterContext): Promise<HealthProbe> {
     if (this.isCircuitOpen()) {
-      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'circuit breaker open' };
+      return {
+        status: 'down',
+        latencyMs: 0,
+        checkedAt: new Date(),
+        detail: 'circuit breaker open',
+      };
     }
     const apiKey = ctx.credential.apiKey ?? this.config.apiKey;
-    if (!apiKey) return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'missing credential' };
+    if (!apiKey)
+      return { status: 'down', latencyMs: 0, checkedAt: new Date(), detail: 'missing credential' };
     return { status: 'healthy', latencyMs: 0, checkedAt: new Date() };
   }
 
@@ -159,7 +170,12 @@ export class GeminiAdapter extends BaseAdapter {
     }
     const promptTokens = req.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
     const completionTokens = estimateTokens(content);
-    return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens, estimated: true };
+    return {
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      estimated: true,
+    };
   }
 }
 

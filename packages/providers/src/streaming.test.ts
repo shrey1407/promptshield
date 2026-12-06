@@ -24,7 +24,11 @@ function sse(events: string[], onCancel?: () => void, keepOpen = false): Respons
   return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
 }
 
-const stubFetch = (res: Response) => vi.stubGlobal('fetch', vi.fn(async () => res));
+const stubFetch = (res: Response) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => res),
+  );
 
 const req = (provider: string, model: string): NormalizedChatRequest => ({
   provider,
@@ -32,9 +36,15 @@ const req = (provider: string, model: string): NormalizedChatRequest => ({
   messages: [{ role: 'user', content: 'hello' }],
   params: { maxTokens: 2 },
 });
-const ctx: AdapterContext = { credential: { apiKey: 'test-key' }, signal: new AbortController().signal, correlationId: 't' };
+const ctx: AdapterContext = {
+  credential: { apiKey: 'test-key' },
+  signal: new AbortController().signal,
+  correlationId: 't',
+};
 
-async function collect(stream: AsyncIterable<NormalizedChunk>): Promise<{ text: string; last: NormalizedChunk }> {
+async function collect(
+  stream: AsyncIterable<NormalizedChunk>,
+): Promise<{ text: string; last: NormalizedChunk }> {
   let text = '';
   let last: NormalizedChunk = { delta: '' };
   for await (const chunk of stream) {
@@ -45,7 +55,11 @@ async function collect(stream: AsyncIterable<NormalizedChunk>): Promise<{ text: 
 }
 
 const openai = () =>
-  new OpenAICompatibleAdapter({ name: 'openai', defaultBaseUrl: 'https://openai.test/v1', models: [] });
+  new OpenAICompatibleAdapter({
+    name: 'openai',
+    defaultBaseUrl: 'https://openai.test/v1',
+    models: [],
+  });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -66,7 +80,9 @@ describe('OpenAI-compatible stream', () => {
   });
 
   it('maps content_filter instead of reporting stop', async () => {
-    stubFetch(sse(['data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}', 'data: [DONE]']));
+    stubFetch(
+      sse(['data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}', 'data: [DONE]']),
+    );
     const { last } = await collect(openai().stream(req('openai', 'gpt-4o-mini'), ctx));
     expect(last.finishReason).toBe('content_filter');
   });
@@ -78,12 +94,16 @@ describe('OpenAI-compatible stream', () => {
         'data: {"error":{"code":502,"message":"upstream overloaded"},"choices":[{"delta":{},"finish_reason":"error"}]}',
       ]),
     );
-    await expect(collect(openai().stream(req('openai', 'gpt-4o-mini'), ctx))).rejects.toThrow(/upstream overloaded/);
+    await expect(collect(openai().stream(req('openai', 'gpt-4o-mini'), ctx))).rejects.toThrow(
+      /upstream overloaded/,
+    );
   });
 
   it('cancels the upstream body when the consumer stops early', async () => {
     let cancelled = false;
-    stubFetch(sse(['data: {"choices":[{"delta":{"content":"a"}}]}'], () => (cancelled = true), true));
+    stubFetch(
+      sse(['data: {"choices":[{"delta":{"content":"a"}}]}'], () => (cancelled = true), true),
+    );
     for await (const _chunk of openai().stream(req('openai', 'gpt-4o-mini'), ctx)) break;
     expect(cancelled).toBe(true);
   });
@@ -99,7 +119,9 @@ describe('Anthropic stream', () => {
         'event: message_stop\ndata: {"type":"message_stop"}',
       ]),
     );
-    const { text, last } = await collect(new AnthropicAdapter().stream(req('anthropic', 'claude-3-5-haiku-latest'), ctx));
+    const { text, last } = await collect(
+      new AnthropicAdapter().stream(req('anthropic', 'claude-haiku-5-5'), ctx),
+    );
     expect(text).toBe('Hi');
     expect(last.finishReason).toBe('length');
     expect(last.usage).toMatchObject({ promptTokens: 7, completionTokens: 2 });
@@ -114,7 +136,10 @@ describe('Anthropic stream', () => {
     );
     const seen: string[] = [];
     const run = async () => {
-      for await (const chunk of new AnthropicAdapter().stream(req('anthropic', 'claude-3-5-haiku-latest'), ctx)) {
+      for await (const chunk of new AnthropicAdapter().stream(
+        req('anthropic', 'claude-haiku-5-5'),
+        ctx,
+      )) {
         seen.push(chunk.delta);
       }
     };
@@ -134,7 +159,9 @@ describe('Gemini stream', () => {
         'data: {"candidates":[{"content":{"parts":[{"text":"!"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2,"totalTokenCount":6}}',
       ]),
     );
-    const { text, last } = await collect(new GeminiAdapter().stream(req('gemini', 'gemini-2.0-flash'), ctx));
+    const { text, last } = await collect(
+      new GeminiAdapter().stream(req('gemini', 'gemini-3.8-flash'), ctx),
+    );
     expect(text).toBe('Hi!');
     expect(last.finishReason).toBe('length');
     expect(last.usage).toMatchObject({ promptTokens: 4, completionTokens: 2, totalTokens: 6 });
@@ -142,20 +169,22 @@ describe('Gemini stream', () => {
 
   it('reports a safety stop or a blocked prompt as content_filter', async () => {
     stubFetch(sse(['data: {"candidates":[{"content":{"parts":[]},"finishReason":"SAFETY"}]}']));
-    expect((await collect(new GeminiAdapter().stream(req('gemini', 'gemini-2.0-flash'), ctx))).last.finishReason).toBe(
-      'content_filter',
-    );
+    expect(
+      (await collect(new GeminiAdapter().stream(req('gemini', 'gemini-3.8-flash'), ctx))).last
+        .finishReason,
+    ).toBe('content_filter');
 
     stubFetch(sse(['data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}']));
-    expect((await collect(new GeminiAdapter().stream(req('gemini', 'gemini-2.0-flash'), ctx))).last.finishReason).toBe(
-      'content_filter',
-    );
+    expect(
+      (await collect(new GeminiAdapter().stream(req('gemini', 'gemini-3.8-flash'), ctx))).last
+        .finishReason,
+    ).toBe('content_filter');
   });
 
   it('fails on an in-stream error payload', async () => {
     stubFetch(sse(['data: {"error":{"code":500,"status":"INTERNAL","message":"backend error"}}']));
-    await expect(collect(new GeminiAdapter().stream(req('gemini', 'gemini-2.0-flash'), ctx))).rejects.toThrow(
-      /INTERNAL.*backend error/,
-    );
+    await expect(
+      collect(new GeminiAdapter().stream(req('gemini', 'gemini-3.8-flash'), ctx)),
+    ).rejects.toThrow(/INTERNAL.*backend error/);
   });
 });

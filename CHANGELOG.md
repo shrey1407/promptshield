@@ -7,6 +7,9 @@ All notable changes to PromptShield are documented here. The format is based on
 ## [Unreleased]
 
 ### Added
+- **Tooling:** ESLint (typescript-eslint + React hooks/refresh) and Prettier checks in CI; the
+  codebase is formatted and lint-clean.
+- CI runs on **Node 22, 24 and 26**; Docker images publish for **amd64 + arm64**.
 - **OpenAI-wire-compatible endpoint** `POST /v1/chat/completions` — existing OpenAI SDKs work by
   swapping `base_url` + key (non-streaming + SSE streaming).
 - **Anthropic-wire-compatible endpoint** `POST /v1/messages` — Anthropic SDKs work the same way
@@ -26,6 +29,12 @@ All notable changes to PromptShield are documented here. The format is based on
 - The dashboard image is published to GHCR alongside the gateway (`docker-publish.yml`).
 
 ### Changed
+- **Node 22+ required** (Node 20 reached end-of-life); the images run on Node 24. GitHub Actions
+  updated to current majors.
+- Docker images run as **non-root**; the gateway image no longer needs a package manager at runtime.
+  secrets-guard uses Gitleaks 8.30 and picks the right binary per architecture.
+- **Model catalog refreshed** against each provider's live model list: Claude 5.5, Gemini 3.8/4,
+  DeepSeek `deepseek-flash`/`deepseek-v4-pro`, Kimi K3 and `gpt-5-mini`; retired models removed.
 - Request security scanning moved into the `ChatService` choke point, so template-rendered and
   workflow prompts are scanned (closed a bypass).
 - Streaming: a client disconnect cancels the upstream call and meters the partial usage; errors before

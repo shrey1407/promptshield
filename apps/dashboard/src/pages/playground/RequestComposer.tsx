@@ -53,7 +53,9 @@ export function RequestComposer({
             <span className="mb-1 block text-xs text-ink-3">Provider</span>
             <select
               value={provider}
-              onChange={(e) => onChange({ provider: e.target.value, model: '', customModel: false })}
+              onChange={(e) =>
+                onChange({ provider: e.target.value, model: '', customModel: false })
+              }
               className="field w-full"
             >
               {meta ? (
@@ -126,7 +128,11 @@ export function RequestComposer({
           </label>
           <label className="block">
             <span className="mb-1 block text-xs text-ink-3">Routing</span>
-            <select value={draft.strategy} onChange={(e) => onChange({ strategy: e.target.value as Strategy })} className="field w-full">
+            <select
+              value={draft.strategy}
+              onChange={(e) => onChange({ strategy: e.target.value as Strategy })}
+              className="field w-full"
+            >
               {STRATEGIES.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -138,15 +144,29 @@ export function RequestComposer({
 
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
-            <input type="checkbox" checked={draft.stream} onChange={(e) => onChange({ stream: e.target.checked })} /> Stream (SSE)
+            <input
+              type="checkbox"
+              checked={draft.stream}
+              onChange={(e) => onChange({ stream: e.target.checked })}
+            />{' '}
+            Stream (SSE)
           </label>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
-            <input type="checkbox" checked={draft.optimize} onChange={(e) => onChange({ optimize: e.target.checked })} /> Optimize prompt
+            <input
+              type="checkbox"
+              checked={draft.optimize}
+              onChange={(e) => onChange({ optimize: e.target.checked })}
+            />{' '}
+            Optimize prompt
           </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button onClick={() => onSend(body)} disabled={busy || !provider || !model.trim()} className="btn-primary disabled:opacity-50">
+          <button
+            onClick={() => onSend(body)}
+            disabled={busy || !provider || !model.trim()}
+            className="btn-primary disabled:opacity-50"
+          >
             {busy ? 'Sending…' : 'Send request'}
           </button>
           {canStop && (
@@ -154,11 +174,17 @@ export function RequestComposer({
               Stop
             </button>
           )}
-          <button onClick={() => setShowCurl((v) => !v)} aria-expanded={showCurl} className="btn ml-auto">
+          <button
+            onClick={() => setShowCurl((v) => !v)}
+            aria-expanded={showCurl}
+            className="btn ml-auto"
+          >
             {showCurl ? 'Hide' : 'Show'} cURL
           </button>
         </div>
-        {needsModel && <p className="text-xs text-ink-3">Enter a model id (e.g. deepseek-chat) to send.</p>}
+        {needsModel && (
+          <p className="text-xs text-ink-3">Enter a model id (e.g. deepseek-flash) to send.</p>
+        )}
 
         {showCurl && (
           <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-surface-raised p-3 text-[11px] leading-relaxed text-ink-2">
@@ -213,7 +239,12 @@ function ModelField({
         )}
       </div>
       {pickFromList ? (
-        <select id={id} value={model} onChange={(e) => onChange({ model: e.target.value })} className="field w-full font-mono text-[13px]">
+        <select
+          id={id}
+          value={model}
+          onChange={(e) => onChange({ model: e.target.value })}
+          className="field w-full font-mono text-[13px]"
+        >
           {models.map((m) => (
             <option key={m} value={m}>
               {m}
